@@ -1,0 +1,137 @@
+<div align="center">
+
+# hermes-agent-pro
+
+**Enterprise Multi-Tenant Java Control Plane, RBAC Governance, Budget Circuit Breaker, Local ONNX Safety Guard & IM/Voice Bridge for [`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent)**
+
+[English](./README.md) | [简体中文](./README_CN.md) | [Architecture](./docs/ARCHITECTURE.md)
+
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
+[![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)](https://spring.io/projects/spring-boot)
+[![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1-6DB33F.svg)](https://spring.io/projects/spring-ai)
+[![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D.svg)](https://vuejs.org/)
+[![Status](https://img.shields.io/badge/Status-Active%20Development-yellow.svg)](#roadmap)
+
+</div>
+
+---
+
+## Why `hermes-agent-pro`?
+
+[`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent) (v1.0.0 "Olympus") delivers a remarkable self-improving personal agent with persistent memory, desktop/web UI, and multi-channel gateways. However, Hermes is fundamentally engineered around a **single-operator trust boundary**.
+
+When engineering teams or enterprises attempt to roll out Hermes across departments on shared infrastructure, they immediately hit four governance gaps:
+
+| Dimension | Upstream `hermes-agent` v1.0.0 | `hermes-agent-pro` (Control Plane) |
+| :--- | :--- | :--- |
+| **Tenancy & Memory Isolation** | Single-user backend or manual static `~/.hermes/profiles/` | Unified **Admin / Builder / Member** RBAC with container/profile-level isolated memory, workspace, and encrypted credentials |
+| **Budget & Cost Control** | Per-provider API keys with no departmental hard cap | Real-time **multi-provider token & cost ledger** with per-department/per-user daily & monthly hard circuit breakers |
+| **Security & Tool Approval** | Autonomous shell, file, and MCP execution | **Zero-GPU local ONNX prompt-injection & PII guard (`<15ms` CPU)** + interactive **Human-in-the-Loop approval gates** for high-risk actions |
+| **Enterprise Channels & Legacy Stack** | Personal chat bots (`hermes gateway setup`) | Native **WeCom / Feishu / DingTalk** org-synced approval cards, centralized audit trail, and **Java 25 / Spring Boot 4.2** integration |
+| **Voice & Hardware Bridge** *(Plugin)* | Text/desktop first | Optional low-latency **WebRTC / ESP32-S3 voice & speaker-verification gate** for hands-free agent control |
+
+> **Design Principle & Notice**: `hermes-agent-pro` is an independent community enterprise control plane built for [`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent) (not affiliated with Nous Research). It does **not** rewrite Hermes's core Python reasoning engine—it wraps isolated Hermes runtime instances behind a loosely coupled Java 25 control plane, preserving full compatibility with upstream releases.
+
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    subgraph Clients["Enterprise Entrypoints"]
+        Web["Vue 3.5 Admin & Workspace Console"]
+        IM["Feishu / WeCom / DingTalk\n(Org Sync + Approval Cards)"]
+        Voice["Optional Voice / ESP32 Bridge\n(WebRTC / WS + Speaker Gate)"]
+    end
+
+    subgraph ControlPlane["hermes-agent-pro (Java 25 + Spring Boot 4.2 + Spring AI 2.1)"]
+        Auth["RBAC & Tenant Router\n(Sa-Token + SSO/LDAP)"]
+        Guard["Pre-Flight Policy & Local ONNX Guard\n(Injection / Reversible PII / Tool Allowlist)"]
+        Approval["High-Risk Action Approval Engine\n(Pause -> IM Card -> Resume/Deny)"]
+        Ledger["Unified Model Gateway & Cost Ledger\n(Per-Tenant Quotas & Circuit Breaker)"]
+        Pool["Isolated Runtime Pool Manager\n(Per-Tenant Hermes Container / Profile)"]
+        Audit["Immutable Audit & Trace Store\n(MySQL 8.4 + Redis 7.4)"]
+    end
+
+    subgraph Upstream["Isolated Upstream Runtimes"]
+        H1["Hermes v1.0 Profile A\n(Dept Finance)"]
+        H2["Hermes v1.0 Profile B\n(Dept R&D)"]
+        H3["Optional OpenClaw Adapter\n(Voice/Guard Plugin)"]
+    end
+
+    Web --> Auth
+    IM --> Auth
+    Voice --> Auth
+    Auth --> Guard --> Approval --> Pool
+    Pool --> H1 & H2 & H3
+    H1 & H2 & H3 --> Ledger
+    Guard & Approval & Ledger --> Audit
+```
+
+See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for isolation boundaries, protocol adapters, and database schema design.
+
+---
+
+## Planned Features
+
+- **Multi-Tenant RBAC & Profile Isolation**
+  - Three-tier role hierarchy (`Org Admin`, `Agent Builder`, `Member`) backed by Sa-Token and optional OIDC/LDAP sync.
+  - Strict per-tenant workspace, memory, MCP allowlist, and credential vault boundaries—zero cross-user context leakage.
+- **Real-Time Cost Ledger & Hard Circuit Breakers**
+  - Unified OpenAI/Anthropic-compatible proxy intercepting runtime model traffic to attribute token usage and cost (USD/CNY) by tenant, department, user, and skill.
+  - Automatic soft warnings and hard cutoffs to prevent runaway background agent loops.
+- **Zero-GPU Local ONNX Safety Valve**
+  - Optional in-JVM ONNX Runtime (`<120MB` INT8 model, `<15ms` on CPU) inspecting incoming messages, fetched documents, and MCP tool payloads for indirect prompt injection and sensitive PII before execution.
+- **Interactive Enterprise IM Approval Gates**
+  - Native WeCom, Feishu, and DingTalk interactive card callbacks so managers can approve or deny high-risk shell, database, or external network tool calls directly from mobile.
+- **Optional Voice & Hardware Bridge Plugin**
+  - Pluggable low-latency voice front-end (WebRTC & ESP32-S3 compatible protocol) with speaker-verification gating for sensitive voice-triggered agent actions.
+
+---
+
+## Quick Start (Docker Compose)
+
+> **Note**: This repository is currently at the initial scaffold stage (`v0.1.0-SNAPSHOT`). All dependencies are resolved directly from public Maven Central / npmjs registries—self-contained and buildable straight after `git clone`. Core services and images are being actively implemented per the [Roadmap](#roadmap).
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/joey-zhou/hermes-agent-pro.git
+cd hermes-agent-pro
+
+# 2. Configure environment variables
+cp .env.example .env
+# Edit .env to set database passwords, JWT secret, and optional IM keys
+
+# 3. Validate compose configuration
+docker compose config
+
+# 4. Build and start (available once Milestone 1 lands)
+docker compose up -d
+```
+
+### Local Development Requirements
+
+- **JDK 25** (e.g., Eclipse Temurin 25)
+- **Maven 3.9+**
+- **Node.js 22+** & **pnpm 9+** (for `web/`)
+- **Docker** (for MySQL 8.4, Redis 7.4, and isolated Hermes runtime containers)
+
+---
+
+## Roadmap
+
+- [x] **M0 — Repository Scaffold & Architecture**: Maven/Spring Boot 4.2 skeleton, Vue 3.5 console placeholder, Docker Compose topology, and architecture spec.
+- [ ] **M1 — Control Plane Core & Profile Isolation**: Multi-tenant RBAC, isolated Hermes v1.0 runtime adapter, centralized model proxy with hard budget limits, and immutable audit logs.
+- [ ] **M2 — Safety Guard, IM Approvals & Voice Bridge**: Local CPU ONNX prompt-injection filter, Feishu/WeCom interactive approval cards, Vue 3.5 governance dashboard, and optional ESP32-S3/WebRTC voice plugin.
+- [ ] **M3 — Enterprise Extensions**: OIDC/SAML/LDAP directory sync, custom enterprise MCP registry governance, Kubernetes runtime driver, and high-availability deployment guides.
+
+---
+
+## Contributing
+
+Issues, architecture feedback, and pull requests are welcome. Please keep upstream Hermes Agent runtime changes loosely coupled behind the adapter interfaces documented in [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
+
+## License
+
+Licensed under the [Apache License 2.0](./LICENSE). Copyright 2026 JoeyZhou.

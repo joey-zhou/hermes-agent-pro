@@ -1,0 +1,65 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: hermes-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-mysql-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-hermes_agent_pro}
+      MYSQL_USER: ${MYSQL_USER:-hermes}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me-mysql-pass}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: hermes-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-change-me-redis-pass}"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-change-me-redis-pass}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  hermes-agent-pro:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hermes-agent-pro
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${HERMES_PRO_PORT:-8080}:8080"
+    environment:
+      SERVER_PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-hermes_agent_pro}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-hermes}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-change-me-mysql-pass}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me-redis-pass}
+      JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET:-change-me-to-a-32-byte-random-secret}
+      HERMES_RUNTIME_IMAGE: ${HERMES_RUNTIME_IMAGE:-ghcr.io/nousresearch/hermes-agent:v1.0.0}
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+      WECOM_CORP_ID: ${WECOM_CORP_ID:-}
+      WECOM_AGENT_SECRET: ${WECOM_AGENT_SECRET:-}
+      ONNX_GUARD_ENABLED: ${ONNX_GUARD_ENABLED:-false}
+    volumes:
+      - ./data/profiles:/app/data/profiles
+      - ./models:/app/models:ro
+
+volumes:
+  mysql_data:
+  redis_data:
