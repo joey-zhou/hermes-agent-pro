@@ -11,7 +11,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1-6DB33F.svg)](https://spring.io/projects/spring-ai)
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D.svg)](https://vuejs.org/)
-[![Status](https://img.shields.io/badge/Status-Active%20Development-yellow.svg)](#roadmap)
+[![Status](https://img.shields.io/badge/Status-v0.1.0%20Ready-10B981.svg)](#roadmap)
 
 </div>
 
@@ -83,8 +83,8 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for isolation boundaries, pro
   - Automatic soft warnings and hard cutoffs to prevent runaway background agent loops.
 - **Zero-GPU Local ONNX Safety Valve**
   - Optional in-JVM ONNX Runtime (`<120MB` INT8 model, `<15ms` on CPU) inspecting incoming messages, fetched documents, and MCP tool payloads for indirect prompt injection and sensitive PII before execution.
-- **Interactive Enterprise IM Approval Gates**
-  - Native WeCom, Feishu, and DingTalk interactive card callbacks so managers can approve or deny high-risk shell, database, or external network tool calls directly from mobile.
+- **Tiered Safety & Interactive IM Approval Gates**
+  - Practical four-tier execution guard: routine prompts pass automatically, credential/exfiltration redlines hard-block in milliseconds, local sensitive actions ask only the operator inline (`SELF_CONFIRM`), and only irreversible org-critical actions route to manager Web/Feishu/WeCom approval with full task context, 5-minute auto-expiry, non-blocking chat, requester cancel, and optional 24h departmental exemption.
 - **Optional Voice & Hardware Bridge Plugin**
   - Pluggable low-latency voice front-end (WebRTC & ESP32-S3 compatible protocol) with speaker-verification gating for sensitive voice-triggered agent actions.
 
@@ -92,7 +92,7 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for isolation boundaries, pro
 
 ## Quick Start (Docker Compose)
 
-> **Note**: This repository is currently at the initial scaffold stage (`v0.1.0-SNAPSHOT`). All dependencies are resolved directly from public Maven Central / npmjs registries—self-contained and buildable straight after `git clone`. Core services and images are being actively implemented per the [Roadmap](#roadmap).
+All backend and frontend dependencies are resolved directly from public Maven Central and npmjs registries—100% self-contained and runnable straight after `git clone`.
 
 ```bash
 # 1. Clone the repository
@@ -101,19 +101,24 @@ cd hermes-agent-pro
 
 # 2. Configure environment variables
 cp .env.example .env
-# Edit .env to set database passwords, JWT secret, and optional IM keys
+# Edit .env as needed (upstream LLM keys, Feishu/WeCom webhooks, or optional ONNX/Voice toggles)
 
-# 3. Validate compose configuration
-docker compose config
-
-# 4. Build and start (available once Milestone 1 lands)
-docker compose up -d
+# 3. Build and start the full control plane + isolated Finance & R&D runtimes
+docker compose up -d --build
 ```
+
+Open `http://127.0.0.1:8080` (or the port set in `HERMES_PRO_PORT`). Built-in demo accounts (default password `Demo@2026`):
+- `admin` (`ORG_ADMIN`) — manage profiles, budgets, approvals, guard policies, and dual-chamber workspace
+- `fin_alice` (`MEMBER`, Finance) / `rnd_bob` (`MEMBER`, R&D) — locked to isolated department profiles
+
+### Local ONNX Safety Guard (`joey-zhou/shield-onnx-bi`)
+
+Mount Apache-2.0 INT8 weights (`model_int8.onnx` and `tokenizer.json`) from [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi) into `./models/shield-onnx-bi/` and set `ONNX_GUARD_ENABLED=true` (or enable `ONNX_GUARD_AUTO_DOWNLOAD=true`) for pure-CPU `<15ms` in-JVM prompt-injection scoring.
 
 ### Local Development Requirements
 
-- **JDK 25** (e.g., Eclipse Temurin 25)
-- **Maven 3.9+**
+- **JDK 25** (Eclipse Temurin 25)
+- **Maven 3.9+** (or included `./mvnw`)
 - **Node.js 22+** & **pnpm 9+** (for `web/`)
 - **Docker** (for MySQL 8.4, Redis 7.4, and isolated Hermes runtime containers)
 
@@ -121,9 +126,9 @@ docker compose up -d
 
 ## Roadmap
 
-- [x] **M0 — Repository Scaffold & Architecture**: Maven/Spring Boot 4.2 skeleton, Vue 3.5 console placeholder, Docker Compose topology, and architecture spec.
-- [ ] **M1 — Control Plane Core & Profile Isolation**: Multi-tenant RBAC, isolated Hermes v1.0 runtime adapter, centralized model proxy with hard budget limits, and immutable audit logs.
-- [ ] **M2 — Safety Guard, IM Approvals & Voice Bridge**: Local CPU ONNX prompt-injection filter, Feishu/WeCom interactive approval cards, Vue 3.5 governance dashboard, and optional ESP32-S3/WebRTC voice plugin.
+- [x] **M0 — Repository Scaffold & Architecture**: Maven/Spring Boot 4.2 skeleton, Vue 3.5 console scaffold, Docker Compose topology, and architecture spec.
+- [x] **M1 — Control Plane Core & Profile Isolation**: Multi-tenant RBAC, isolated Hermes v1.0 runtime adapter, centralized OpenAI/Anthropic streaming proxy with Redis Lua hard budget limits, and immutable audit logs.
+- [x] **M2 — Safety Guard, IM Approvals & Voice Bridge**: High-risk rules, reversible request-scoped PII redaction, in-JVM ONNX Runtime guard (`joey-zhou/shield-onnx-bi`), Feishu/WeCom interactive approval cards, approval queue UI, and optional ESP32-S3/WebRTC voice & OpenClaw adapter plugin.
 - [ ] **M3 — Enterprise Extensions**: OIDC/SAML/LDAP directory sync, custom enterprise MCP registry governance, Kubernetes runtime driver, and high-availability deployment guides.
 
 ---

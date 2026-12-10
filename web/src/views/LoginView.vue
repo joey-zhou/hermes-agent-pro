@@ -20,7 +20,7 @@
         </div>
       </div>
 
-      <a-form layout="vertical" @finish="onSubmit" style="margin-top: 22px">
+      <a-form layout="vertical" @submit.prevent="onSubmit" style="margin-top: 22px">
         <a-form-item label="企业账号">
           <a-input v-model:value="username" size="large" placeholder="admin / fin_alice / rnd_bob" />
         </a-form-item>

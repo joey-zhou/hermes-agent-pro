@@ -126,10 +126,40 @@ export interface ShieldModelStatus {
   modelPresent: boolean
   tokenizerPresent: boolean
   enabled: boolean
-  mode: string
+  mode: 'AUDIT_ONLY' | 'REQUIRE_APPROVAL' | 'BLOCK'
   readyForInference: boolean
   blockThreshold: number
   approvalThreshold: number
+  piiRedactionEnabled?: boolean
+}
+
+export interface ApprovalTicket {
+  ticketId: string
+  tenantId: string
+  deptId: string
+  profileId: number
+  requesterUserId: string
+  toolName: string
+  argsJson: string
+  riskLevel: string
+  riskReason: string
+  status: 'SELF_CONFIRM' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED'
+  reviewerId: string | null
+  reviewComment: string | null
+  createdAt: string
+  reviewedAt: string | null
+  expiresAt: string | null
+}
+
+export interface ApprovalReviewOutcome {
+  ticket: ApprovalTicket
+  resumedReply: string | null
+  exemption24hGranted?: boolean
+}
+
+export interface ImIntegrationStatus {
+  feishuEnabled: boolean
+  wecomEnabled: boolean
 }
 
 export interface WorkspaceChatResponse {
@@ -144,6 +174,11 @@ export interface WorkspaceChatResponse {
   completionTokens: number
   latencyMs: number
   guardVerdict: string
+  status?: 'COMPLETED' | 'SELF_CONFIRM' | 'PENDING_APPROVAL'
+  approvalTicketId?: string | null
+  riskReason?: string | null
+  expiresAt?: string | null
+  piiRedactedCount?: number
 }
 
 const TOKEN_STORAGE_KEY = 'hms_pro_token'

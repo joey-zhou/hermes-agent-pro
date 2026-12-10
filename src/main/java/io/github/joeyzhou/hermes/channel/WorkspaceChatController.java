@@ -33,7 +33,7 @@ public class WorkspaceChatController {
         return ApiResponse.ok(workspaceChatService.chat(
                 caller,
                 new WorkspaceChatService.WorkspaceChatRequest(
-                        payload.profileId(), payload.sessionId(), payload.model(), payload.message()
+                        payload.profileId(), payload.sessionId(), payload.model(), payload.message(), payload.taskContext()
                 )
         ));
     }
@@ -44,7 +44,7 @@ public class WorkspaceChatController {
         return workspaceChatService.streamChat(
                 caller,
                 new WorkspaceChatService.WorkspaceChatRequest(
-                        payload.profileId(), payload.sessionId(), payload.model(), payload.message()
+                        payload.profileId(), payload.sessionId(), payload.model(), payload.message(), payload.taskContext()
                 )
         );
     }
@@ -53,7 +53,8 @@ public class WorkspaceChatController {
             Long profileId,
             String sessionId,
             String model,
-            @NotBlank String message
+            @NotBlank String message,
+            String taskContext
     ) {
     }
 }

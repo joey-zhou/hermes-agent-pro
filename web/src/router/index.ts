@@ -4,6 +4,7 @@ import LoginView from '../views/LoginView.vue'
 import ProfilesView from '../views/ProfilesView.vue'
 import BudgetsView from '../views/BudgetsView.vue'
 import WorkspaceView from '../views/WorkspaceView.vue'
+import ApprovalsView from '../views/ApprovalsView.vue'
 import AuditView from '../views/AuditView.vue'
 
 const router = createRouter({
@@ -14,6 +15,7 @@ const router = createRouter({
     { path: '/profiles', name: 'profiles', component: ProfilesView },
     { path: '/budgets', name: 'budgets', component: BudgetsView },
     { path: '/workspace', name: 'workspace', component: WorkspaceView },
+    { path: '/approvals', name: 'approvals', component: ApprovalsView },
     { path: '/audit', name: 'audit', component: AuditView },
   ],
 })

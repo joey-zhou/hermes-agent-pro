@@ -55,13 +55,37 @@
           <div class="meta-v">{{ shieldStatus.mountDir }}</div>
         </div>
         <div class="shield-meta-box">
-          <div class="meta-k">目标权重与分词器</div>
+          <div class="meta-k">权重与分词器</div>
           <div class="meta-v">{{ shieldStatus.modelFile }} / {{ shieldStatus.tokenizerFile }}</div>
         </div>
         <div class="shield-meta-box">
-          <div class="meta-k">拦截策略阈值</div>
-          <div class="meta-v">Approval ≥ {{ shieldStatus.approvalThreshold }} · Block ≥ {{ shieldStatus.blockThreshold }}</div>
+          <div class="meta-k">IM 审批渠道</div>
+          <div class="meta-v">
+            飞书 {{ imStatus.feishuEnabled ? '已配置' : '未配置' }} · 企微 {{ imStatus.wecomEnabled ? '已配置' : '未配置' }}
+          </div>
         </div>
+      </div>
+
+      <div v-if="auth.isOrgAdmin" class="policy-bar">
+        <div class="policy-group">
+          <span class="policy-label">拦截策略</span>
+          <button
+            v-for="m in guardModes"
+            :key="m"
+            type="button"
+            :class="['glass-btn mono', { 'glass-btn-primary': shieldStatus.mode === m }]"
+            @click="updateGuardPolicy({ mode: m })"
+          >
+            {{ m }}
+          </button>
+        </div>
+        <button
+          type="button"
+          :class="['glass-btn', { 'glass-btn-primary': shieldStatus.piiRedactionEnabled }]"
+          @click="updateGuardPolicy({ piiRedactionEnabled: !shieldStatus.piiRedactionEnabled })"
+        >
+          PII 自动脱敏：{{ shieldStatus.piiRedactionEnabled ? '开启' : '关闭' }}
+        </button>
       </div>
     </section>
 
@@ -169,15 +193,26 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
-import { apiRequest, type ProfileView, type ShieldModelStatus } from '../api/client'
+import {
+  apiRequest,
+  type ImIntegrationStatus,
+  type ProfileView,
+  type ShieldModelStatus,
+} from '../api/client'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
 const loading = ref(false)
 const profiles = ref<ProfileView[]>([])
 const shieldStatus = ref<ShieldModelStatus | null>(null)
+const imStatus = ref<ImIntegrationStatus>({ feishuEnabled: false, wecomEnabled: false })
 const createOpen = ref(false)
 const creating = ref(false)
+const guardModes: Array<'AUDIT_ONLY' | 'REQUIRE_APPROVAL' | 'BLOCK'> = [
+  'AUDIT_ONLY',
+  'REQUIRE_APPROVAL',
+  'BLOCK',
+]
 
 const form = reactive({
   deptId: '',
@@ -201,16 +236,33 @@ function parseList(rawJson: string): string[] {
 async function loadAll() {
   loading.value = true
   try {
-    const [p, g] = await Promise.all([
+    const [p, g, im] = await Promise.all([
       apiRequest<ProfileView[]>('/api/profiles'),
       apiRequest<ShieldModelStatus>('/api/guard/status'),
+      apiRequest<ImIntegrationStatus>('/api/im/status'),
     ])
     profiles.value = p
     shieldStatus.value = g
+    imStatus.value = im
   } catch (err) {
     message.error(err instanceof Error ? err.message : '加载实例池失败')
   } finally {
     loading.value = false
+  }
+}
+
+async function updateGuardPolicy(patch: {
+  mode?: 'AUDIT_ONLY' | 'REQUIRE_APPROVAL' | 'BLOCK'
+  piiRedactionEnabled?: boolean
+}) {
+  try {
+    shieldStatus.value = await apiRequest<ShieldModelStatus>('/api/guard/policy', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    })
+    message.success('护栏策略已更新')
+  } catch (err) {
+    message.error(err instanceof Error ? err.message : '更新策略失败')
   }
 }
 
@@ -387,6 +439,29 @@ onMounted(loadAll)
   color: var(--ink-primary);
   margin-top: 4px;
   word-break: break-all;
+}
+
+.policy-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.policy-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.policy-label {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-right: 4px;
 }
 
 .profile-grid {

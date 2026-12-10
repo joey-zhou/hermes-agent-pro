@@ -10,6 +10,8 @@ public class HermesProperties {
     private Runtime runtime = new Runtime();
     private Proxy proxy = new Proxy();
     private Guard guard = new Guard();
+    private Im im = new Im();
+    private Voice voice = new Voice();
 
     public Security getSecurity() {
         return security;
@@ -41,6 +43,22 @@ public class HermesProperties {
 
     public void setGuard(Guard guard) {
         this.guard = guard;
+    }
+
+    public Im getIm() {
+        return im;
+    }
+
+    public void setIm(Im im) {
+        this.im = im;
+    }
+
+    public Voice getVoice() {
+        return voice;
+    }
+
+    public void setVoice(Voice voice) {
+        this.voice = voice;
     }
 
     public static class Security {
@@ -252,11 +270,15 @@ public class HermesProperties {
 
     public static class Guard {
         private boolean onnxEnabled = false;
+        private boolean autoDownload = false;
+        private boolean piiRedactionEnabled = true;
         private String modelRepo = "joey-zhou/shield-onnx-bi";
         private String modelDir = "./models/shield-onnx-bi";
         private String modelFile = "model_int8.onnx";
         private String tokenizerFile = "tokenizer.json";
-        private String mode = "AUDIT_ONLY";
+        private String mode = "REQUIRE_APPROVAL";
+        private int maxSeqLength = 256;
+        private int approvalTimeoutMinutes = 5;
         private double blockThreshold = 0.85;
         private double approvalThreshold = 0.60;
 
@@ -266,6 +288,22 @@ public class HermesProperties {
 
         public void setOnnxEnabled(boolean onnxEnabled) {
             this.onnxEnabled = onnxEnabled;
+        }
+
+        public boolean isAutoDownload() {
+            return autoDownload;
+        }
+
+        public void setAutoDownload(boolean autoDownload) {
+            this.autoDownload = autoDownload;
+        }
+
+        public boolean isPiiRedactionEnabled() {
+            return piiRedactionEnabled;
+        }
+
+        public void setPiiRedactionEnabled(boolean piiRedactionEnabled) {
+            this.piiRedactionEnabled = piiRedactionEnabled;
         }
 
         public String getModelRepo() {
@@ -308,6 +346,22 @@ public class HermesProperties {
             this.mode = mode;
         }
 
+        public int getMaxSeqLength() {
+            return maxSeqLength;
+        }
+
+        public void setMaxSeqLength(int maxSeqLength) {
+            this.maxSeqLength = maxSeqLength;
+        }
+
+        public int getApprovalTimeoutMinutes() {
+            return approvalTimeoutMinutes;
+        }
+
+        public void setApprovalTimeoutMinutes(int approvalTimeoutMinutes) {
+            this.approvalTimeoutMinutes = approvalTimeoutMinutes;
+        }
+
         public double getBlockThreshold() {
             return blockThreshold;
         }
@@ -322,6 +376,147 @@ public class HermesProperties {
 
         public void setApprovalThreshold(double approvalThreshold) {
             this.approvalThreshold = approvalThreshold;
+        }
+    }
+
+    public static class Im {
+        private String feishuAppId = "";
+        private String feishuAppSecret = "";
+        private String feishuVerificationToken = "";
+        private String feishuWebhookUrl = "";
+        private String wecomCorpId = "";
+        private String wecomAgentSecret = "";
+        private String wecomCallbackToken = "";
+        private String wecomWebhookUrl = "";
+        private String controlPlanePublicUrl = "http://127.0.0.1:8080";
+
+        public String getFeishuAppId() {
+            return feishuAppId;
+        }
+
+        public void setFeishuAppId(String feishuAppId) {
+            this.feishuAppId = feishuAppId;
+        }
+
+        public String getFeishuAppSecret() {
+            return feishuAppSecret;
+        }
+
+        public void setFeishuAppSecret(String feishuAppSecret) {
+            this.feishuAppSecret = feishuAppSecret;
+        }
+
+        public String getFeishuVerificationToken() {
+            return feishuVerificationToken;
+        }
+
+        public void setFeishuVerificationToken(String feishuVerificationToken) {
+            this.feishuVerificationToken = feishuVerificationToken;
+        }
+
+        public String getFeishuWebhookUrl() {
+            return feishuWebhookUrl;
+        }
+
+        public void setFeishuWebhookUrl(String feishuWebhookUrl) {
+            this.feishuWebhookUrl = feishuWebhookUrl;
+        }
+
+        public String getWecomCorpId() {
+            return wecomCorpId;
+        }
+
+        public void setWecomCorpId(String wecomCorpId) {
+            this.wecomCorpId = wecomCorpId;
+        }
+
+        public String getWecomAgentSecret() {
+            return wecomAgentSecret;
+        }
+
+        public void setWecomAgentSecret(String wecomAgentSecret) {
+            this.wecomAgentSecret = wecomAgentSecret;
+        }
+
+        public String getWecomCallbackToken() {
+            return wecomCallbackToken;
+        }
+
+        public void setWecomCallbackToken(String wecomCallbackToken) {
+            this.wecomCallbackToken = wecomCallbackToken;
+        }
+
+        public String getWecomWebhookUrl() {
+            return wecomWebhookUrl;
+        }
+
+        public void setWecomWebhookUrl(String wecomWebhookUrl) {
+            this.wecomWebhookUrl = wecomWebhookUrl;
+        }
+
+        public String getControlPlanePublicUrl() {
+            return controlPlanePublicUrl;
+        }
+
+        public void setControlPlanePublicUrl(String controlPlanePublicUrl) {
+            this.controlPlanePublicUrl = controlPlanePublicUrl;
+        }
+    }
+
+    public static class Voice {
+        private boolean enabled = false;
+        private double speakerThreshold = 0.72;
+        private String speakerModelRepo = "apache-2.0-clean-room-speaker-ecapa";
+        private String speakerModelDir = "./models/speaker-cleanroom";
+        private String externalAgentBaseUrl = "";
+        private String externalAgentToken = "";
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public double getSpeakerThreshold() {
+            return speakerThreshold;
+        }
+
+        public void setSpeakerThreshold(double speakerThreshold) {
+            this.speakerThreshold = speakerThreshold;
+        }
+
+        public String getSpeakerModelRepo() {
+            return speakerModelRepo;
+        }
+
+        public void setSpeakerModelRepo(String speakerModelRepo) {
+            this.speakerModelRepo = speakerModelRepo;
+        }
+
+        public String getSpeakerModelDir() {
+            return speakerModelDir;
+        }
+
+        public void setSpeakerModelDir(String speakerModelDir) {
+            this.speakerModelDir = speakerModelDir;
+        }
+
+        public String getExternalAgentBaseUrl() {
+            return externalAgentBaseUrl;
+        }
+
+        public void setExternalAgentBaseUrl(String externalAgentBaseUrl) {
+            this.externalAgentBaseUrl = externalAgentBaseUrl;
+        }
+
+        public String getExternalAgentToken() {
+            return externalAgentToken;
+        }
+
+        public void setExternalAgentToken(String externalAgentToken) {
+            this.externalAgentToken = externalAgentToken;
         }
     }
 }

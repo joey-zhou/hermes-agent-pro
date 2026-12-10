@@ -39,7 +39,10 @@
               :class="['seg-tab', { active: route.path === item.path }]"
               @click="router.push(item.path)"
             >
-              {{ item.label }}
+              <span>{{ item.label }}</span>
+              <span v-if="item.path === '/approvals' && pendingApprovals > 0" class="pending-badge mono">
+                {{ pendingApprovals }}
+              </span>
             </button>
           </nav>
 
@@ -86,18 +89,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
+import { apiRequest } from './api/client'
 import { useAuthStore } from './stores/auth'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const viewRefreshKey = ref(0)
+const pendingApprovals = ref(0)
 
 const navItems = [
   { path: '/workspace', label: '工作区' },
+  { path: '/approvals', label: '审批队列' },
   { path: '/budgets', label: '预算与账本' },
   { path: '/profiles', label: '实例池与护栏' },
   { path: '/audit', label: '审计日志' },
@@ -108,8 +114,31 @@ const initials = computed(() => {
   return name.slice(0, 1).toUpperCase()
 })
 
+async function refreshPendingCount() {
+  if (!auth.isAuthenticated) {
+    pendingApprovals.value = 0
+    return
+  }
+  try {
+    const res = await apiRequest<{ pending: number }>('/api/approvals/pending-count')
+    pendingApprovals.value = Number(res?.pending || 0)
+  } catch {
+    pendingApprovals.value = 0
+  }
+}
+
 onMounted(() => {
   auth.loadDemoAccounts()
+  refreshPendingCount()
+  window.addEventListener('hms:approvals-changed', refreshPendingCount)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('hms:approvals-changed', refreshPendingCount)
+})
+
+watch(() => route.path, () => {
+  refreshPendingCount()
 })
 
 async function onQuickSwitch(username: string) {
@@ -117,6 +146,7 @@ async function onQuickSwitch(username: string) {
   try {
     await auth.login(username, 'Demo@2026')
     viewRefreshKey.value += 1
+    await refreshPendingCount()
     message.success(`已切换为 ${auth.user?.displayName}`)
   } catch (err) {
     message.error(err instanceof Error ? err.message : '身份切换失败')
@@ -171,10 +201,27 @@ async function onLogout() {
   color: var(--ink-secondary);
   font-size: 13px;
   font-weight: 500;
-  padding: 6px 16px;
+  padding: 6px 15px;
   border-radius: 999px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   transition: all 0.18s ease;
+}
+
+.pending-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-ruby);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .seg-tab:hover {

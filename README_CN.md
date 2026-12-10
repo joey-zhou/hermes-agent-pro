@@ -11,7 +11,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1-6DB33F.svg)](https://spring.io/projects/spring-ai)
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D.svg)](https://vuejs.org/)
-[![Status](https://img.shields.io/badge/Status-开发中-yellow.svg)](#路线图)
+[![Status](https://img.shields.io/badge/Status-v0.1.0%20就绪-10B981.svg)](#路线图)
 
 </div>
 
@@ -81,8 +81,8 @@ flowchart LR
   - 内置兼容 OpenAI / Anthropic 协议的集中式模型代理，接管所有 Hermes 实例的模型流量，精确统计各部门、成员与技能的 Token 消耗并自动触发软告警与硬熔断。
 - **纯 CPU 本地 ONNX 安全阀（零显存依赖）**
   - 进程内集成 ONNX Runtime（`<120MB` INT8 量化模型，纯 CPU 推理 `<15ms`），在消息、外部文档与 MCP 返回进入 Agent 前拦截间接提示注入，并支持请求级可逆 PII 脱敏还原。
-- **飞书 / 企业微信 / 钉钉手机端审批卡片**
-  - 当 Agent 尝试执行高危 Shell、数据库写入或外联网络调用时自动挂起，向管理员手机端推送交互式审批卡片，一键放行或驳回并写入全量审计轨迹。
+- **实用四档分级防护与飞书 / 企微审批卡片**
+  - 常规操作无感放行；读私钥/`.env`/凭据外传等红线毫秒级硬拦；局部敏感删除由本人对话内一键确认不打扰上级；仅删库/停机等不可逆高危进入 Web/飞书/企微审批，附带任务背景、5 分钟自动过期、不阻塞会话、随时撤回与部门 24h 同类免审。
 - **可选低时延语音与硬件插件**
   - 可插拔 WebRTC / ESP32-S3 语音接入网关，结合说话人声纹校验保护高危语音指令执行。
 
@@ -90,7 +90,7 @@ flowchart LR
 
 ## 快速开始（Docker Compose）
 
-> **说明**：当前仓库处于初始化骨架阶段（`v0.1.0-SNAPSHOT`），所有依赖均来自公开 Maven Central 与 npm 仓库，单仓完全自包含、`git clone` 后可直接构建运行。核心后端与前端模块正按[路线图](#路线图)逐步落地。
+所有前后端依赖均来自公开 Maven Central 与 npm 仓库，单仓自包含、`git clone` 后可直接构建并启动完整多租户控制面。
 
 ```bash
 # 1. 克隆仓库
@@ -99,19 +99,24 @@ cd hermes-agent-pro
 
 # 2. 准备环境变量配置
 cp .env.example .env
-# 按需编辑 .env 中的数据库密码、JWT 密钥及可选企业 IM 配置
+# 按需配置上游模型 Key、飞书/企业微信 Webhook 及可选 ONNX/语音开关
 
-# 3. 校验编排配置
-docker compose config
-
-# 4. 构建并启动（Milestone 1 完成后可用）
-docker compose up -d
+# 3. 构建并一键启动控制面与 Finance / R&D 隔离实例
+docker compose up -d --build
 ```
+
+启动后访问 `http://127.0.0.1:8080`（或 `.env` 中 `HERMES_PRO_PORT` 指定端口）。默认演示账号（密码 `Demo@2026`）：
+- `admin`（`ORG_ADMIN`）：管理实例池、部门预算、高危审批队列、护栏策略与双部门工作区
+- `fin_alice`（`MEMBER`，财务部）/ `rnd_bob`（`MEMBER`，研发部）：锁定访问各自部门专属隔离实例
+
+### 本地 ONNX 安全护栏（`joey-zhou/shield-onnx-bi`）
+
+将公开 Apache-2.0 INT8 权重（`model_int8.onnx` 与 `tokenizer.json`）挂载至 `./models/shield-onnx-bi/` 并开启 `ONNX_GUARD_ENABLED=true`（或 `ONNX_GUARD_AUTO_DOWNLOAD=true`），即可启用进程内纯 CPU `<15ms` 提示注入检测。
 
 ### 本地开发环境要求
 
 - **JDK 25**（推荐 Eclipse Temurin 25）
-- **Maven 3.9+**
+- **Maven 3.9+**（或使用内置 `./mvnw`）
 - **Node.js 22+** 与 **pnpm 9+**（用于 `web/` 前端控制台）
 - **Docker**（用于 MySQL 8.4、Redis 7.4 及隔离的 Hermes 运行容器）
 
@@ -119,9 +124,9 @@ docker compose up -d
 
 ## 路线图
 
-- [x] **M0 — 仓库骨架与架构规范**：Maven / Spring Boot 4.2 工程骨架、Vue 3.5 控制台占位、Docker Compose 模板与架构文档。
-- [ ] **M1 — 控制面核心与隔离实例池**：多租户 RBAC、隔离 Hermes v1.0 适配器、统一模型代理与硬预算熔断、审计日志落库。
-- [ ] **M2 — 安全护栏、企业 IM 审批与语音插件**：纯 CPU ONNX 防注入模块、飞书/企业微信审批卡片闭环、Vue 3.5 管理台与可选语音/ESP32-S3 桥接插件。
+- [x] **M0 — 仓库骨架与架构规范**：Maven / Spring Boot 4.2 工程骨架、Vue 3.5 控制台骨架、Docker Compose 模板与架构文档。
+- [x] **M1 — 控制面核心与隔离实例池**：多租户 RBAC、隔离 Hermes v1.0 适配器、统一 OpenAI/Anthropic 流式代理与 Redis Lua 硬预算熔断、审计日志落库。
+- [x] **M2 — 安全护栏、企业 IM 审批与语音插件**：前置高危规则、请求级可逆 PII 脱敏还原、进程内 ONNX 护栏（`joey-zhou/shield-onnx-bi`）、飞书/企业微信交互式审批卡片、审批队列管理台及可选语音/ESP32-S3 与 OpenClaw 适配插件。
 - [ ] **M3 — 企业高阶扩展**：OIDC/SAML/LDAP 目录同步、企业私有 MCP 注册表治理、Kubernetes 运行时驱动与高可用部署文档。
 
 ---

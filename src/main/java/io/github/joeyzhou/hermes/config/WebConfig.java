@@ -42,7 +42,12 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new SaInterceptor(handle ->
                 SaRouter.match("/api/**")
-                        .notMatch("/api/auth/login", "/api/auth/demo-accounts")
+                        .notMatch(
+                                "/api/auth/login",
+                                "/api/auth/demo-accounts",
+                                "/api/im/feishu/**",
+                                "/api/im/wecom/**"
+                        )
                         .check(r -> StpUtil.checkLogin())
         )).addPathPatterns("/api/**");
     }
@@ -52,6 +57,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addViewController("/profiles").setViewName("forward:/index.html");
         registry.addViewController("/budgets").setViewName("forward:/index.html");
         registry.addViewController("/workspace").setViewName("forward:/index.html");
+        registry.addViewController("/approvals").setViewName("forward:/index.html");
         registry.addViewController("/audit").setViewName("forward:/index.html");
         registry.addViewController("/login").setViewName("forward:/index.html");
     }

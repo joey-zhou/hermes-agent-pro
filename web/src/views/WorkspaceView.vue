@@ -122,8 +122,50 @@
                   <path d="M9 12L11 14L15.5 9.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
               </span>
-              <div :class="['agent-bubble', { 'is-error': msg.isError }]">
+              <div :class="['agent-bubble', { 'is-error': msg.isError, 'is-pending': msg.pendingTicketId && msg.pendingState === 'OPEN' }]">
                 <div class="agent-text">{{ msg.content }}</div>
+                <div v-if="msg.pendingTicketId" class="pending-bar">
+                  <div class="pending-info">
+                    <span class="mono pending-id">{{ msg.riskReason || msg.pendingTicketId }}</span>
+                    <span v-if="msg.expiresAt && msg.pendingState === 'OPEN'" class="mono pending-exp">
+                      截止 {{ formatShortTime(msg.expiresAt) }}
+                    </span>
+                  </div>
+                  <div v-if="msg.pendingState === 'OPEN'" class="pending-actions">
+                    <template v-if="msg.pendingKind === 'SELF_CONFIRM'">
+                      <button
+                        type="button"
+                        class="glass-btn glass-btn-primary"
+                        :disabled="actingTicketId === msg.pendingTicketId"
+                        @click="onSelfConfirm(prof, msg, true)"
+                      >
+                        {{ actingTicketId === msg.pendingTicketId ? '执行中...' : '确认执行' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="glass-btn"
+                        :disabled="actingTicketId === msg.pendingTicketId"
+                        @click="onSelfConfirm(prof, msg, false)"
+                      >
+                        取消
+                      </button>
+                    </template>
+                    <template v-else>
+                      <button type="button" class="glass-btn" @click="router.push('/approvals')">前往审批</button>
+                      <button
+                        type="button"
+                        class="glass-btn"
+                        :disabled="actingTicketId === msg.pendingTicketId"
+                        @click="onWithdrawPending(msg)"
+                      >
+                        撤回
+                      </button>
+                    </template>
+                  </div>
+                  <span v-else class="pill pill-neutral">
+                    {{ msg.pendingState === 'CONFIRMED' ? '已确认执行' : '已取消' }}
+                  </span>
+                </div>
                 <div v-if="msg.meta" class="agent-meta mono">{{ msg.meta }}</div>
               </div>
             </template>
@@ -271,6 +313,7 @@ import { message } from 'ant-design-vue'
 import {
   apiRequest,
   HttpApiError,
+  type ApprovalReviewOutcome,
   type AuditEventRow,
   type DepartmentBudgetView,
   type ProfileView,
@@ -287,7 +330,15 @@ interface ChatEntry {
   content: string
   meta?: string
   isError?: boolean
+  pendingTicketId?: string | null
+  pendingKind?: 'SELF_CONFIRM' | 'PENDING_APPROVAL' | null
+  pendingState?: 'OPEN' | 'CONFIRMED' | 'CANCELLED'
+  riskReason?: string | null
+  expiresAt?: string | null
 }
+
+// 按登录账号保留当前会话气泡，切换标签页返回后不丢失上下文。
+const sessionThreadsByUser = reactive<Record<string, Record<number, ChatEntry[]>>>({})
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -298,9 +349,9 @@ const ledger = ref<UsageLedgerRow[]>([])
 const auditEvents = ref<AuditEventRow[]>([])
 const shieldStatus = ref<ShieldModelStatus | null>(null)
 
-const threads = reactive<Record<number, ChatEntry[]>>({})
 const drafts = reactive<Record<number, string>>({})
 const sendingMap = reactive<Record<number, boolean>>({})
+const actingTicketId = ref<string>('')
 
 const visibleProfiles = computed(() => profiles.value.slice(0, 2))
 
@@ -316,7 +367,7 @@ const latestAuditSummary = computed(() => {
   const ev = latestAudit.value
   if (!ev) return '审计 · 暂无记录'
   if (ev.httpStatus === 429) return `审计 · ${ev.deptId || ''} 超出预算 (429)`
-  if (ev.httpStatus === 403) return '审计 · 权限拦截 (403)'
+  if (ev.httpStatus === 403) return '审计 · 安全拦截 (403)'
   return `审计 · ${ev.eventType} (${ev.latencyMs || 12}ms)`
 })
 
@@ -359,10 +410,14 @@ function ringColor(prof: ProfileView): string {
 }
 
 function threadOf(profileId: number): ChatEntry[] {
-  if (!threads[profileId]) {
-    threads[profileId] = []
+  const userKey = auth.user?.username || 'anonymous'
+  if (!sessionThreadsByUser[userKey]) {
+    sessionThreadsByUser[userKey] = {}
   }
-  return threads[profileId]
+  if (!sessionThreadsByUser[userKey][profileId]) {
+    sessionThreadsByUser[userKey][profileId] = []
+  }
+  return sessionThreadsByUser[userKey][profileId]
 }
 
 function formatUsd(val: number): string {
@@ -434,6 +489,11 @@ async function sendMessage(prof: ProfileView, overrideText?: string) {
   const text = (overrideText ?? drafts[prof.id] ?? '').trim()
   if (!text || sendingMap[prof.id]) return
   const list = threadOf(prof.id)
+  const taskContext = list
+    .filter((item) => item.role === 'user')
+    .slice(-2)
+    .map((item) => item.content)
+    .join('；')
   list.push({ role: 'user', content: text })
   if (!overrideText) {
     drafts[prof.id] = ''
@@ -443,19 +503,56 @@ async function sendMessage(prof: ProfileView, overrideText?: string) {
   try {
     const res = await apiRequest<WorkspaceChatResponse>('/api/workspace/chat', {
       method: 'POST',
-      body: JSON.stringify({ profileId: prof.id, message: text }),
+      body: JSON.stringify({
+        profileId: prof.id,
+        message: text,
+        taskContext: taskContext || undefined,
+      }),
     })
-    list.push({
-      role: 'assistant',
-      content: res.reply,
-      meta: `${res.model} · ${res.promptTokens + res.completionTokens} tok · ${res.latencyMs}ms · ${res.guardVerdict}`,
-    })
+    if (res.status === 'SELF_CONFIRM') {
+      list.push({
+        role: 'assistant',
+        content: res.reply,
+        pendingTicketId: res.approvalTicketId,
+        pendingKind: 'SELF_CONFIRM',
+        pendingState: 'OPEN',
+        riskReason: res.riskReason,
+        expiresAt: res.expiresAt,
+        meta: `需本人确认 · ${res.latencyMs}ms`,
+      })
+    } else if (res.status === 'PENDING_APPROVAL') {
+      list.push({
+        role: 'assistant',
+        content: res.reply,
+        pendingTicketId: res.approvalTicketId,
+        pendingKind: 'PENDING_APPROVAL',
+        pendingState: 'OPEN',
+        riskReason: res.riskReason,
+        expiresAt: res.expiresAt,
+        meta: `等待主管审批 · ${res.latencyMs}ms`,
+      })
+      window.dispatchEvent(new CustomEvent('hms:approvals-changed'))
+    } else {
+      const piiTag = res.piiRedactedCount && res.piiRedactedCount > 0 ? ` · 已脱敏 ${res.piiRedactedCount} 处` : ''
+      list.push({
+        role: 'assistant',
+        content: res.reply,
+        meta: `${res.model} · ${res.promptTokens + res.completionTokens} tok · ${res.latencyMs}ms${piiTag}`,
+      })
+    }
   } catch (err) {
     if (err instanceof HttpApiError && err.status === 429) {
       list.push({
         role: 'assistant',
         content: err.message,
         meta: 'HTTP 429 · 预算超限',
+        isError: true,
+      })
+    } else if (err instanceof HttpApiError && err.status === 403) {
+      list.push({
+        role: 'assistant',
+        content: err.message,
+        meta: 'HTTP 403 · 策略拦截',
         isError: true,
       })
     } else {
@@ -467,6 +564,48 @@ async function sendMessage(prof: ProfileView, overrideText?: string) {
     }
   } finally {
     sendingMap[prof.id] = false
+    await refreshTelemetry()
+  }
+}
+
+async function onSelfConfirm(prof: ProfileView, msg: ChatEntry, confirmed: boolean) {
+  if (!msg.pendingTicketId || actingTicketId.value) return
+  actingTicketId.value = msg.pendingTicketId
+  try {
+    const outcome = await apiRequest<ApprovalReviewOutcome>(`/api/approvals/${msg.pendingTicketId}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ confirmed }),
+    })
+    msg.pendingState = confirmed ? 'CONFIRMED' : 'CANCELLED'
+    if (confirmed && outcome.resumedReply) {
+      threadOf(prof.id).push({
+        role: 'assistant',
+        content: outcome.resumedReply,
+        meta: '本人已确认执行',
+      })
+    } else if (!confirmed) {
+      message.info('已取消操作')
+    }
+  } catch (err) {
+    message.error(err instanceof Error ? err.message : '操作失败')
+  } finally {
+    actingTicketId.value = ''
+    await refreshTelemetry()
+  }
+}
+
+async function onWithdrawPending(msg: ChatEntry) {
+  if (!msg.pendingTicketId || actingTicketId.value) return
+  actingTicketId.value = msg.pendingTicketId
+  try {
+    await apiRequest(`/api/approvals/${msg.pendingTicketId}/cancel`, { method: 'POST' })
+    msg.pendingState = 'CANCELLED'
+    message.info('已撤回审批申请')
+    window.dispatchEvent(new CustomEvent('hms:approvals-changed'))
+  } catch (err) {
+    message.error(err instanceof Error ? err.message : '撤回失败')
+  } finally {
+    actingTicketId.value = ''
     await refreshTelemetry()
   }
 }
@@ -690,6 +829,44 @@ onMounted(refreshTelemetry)
   background: var(--accent-ruby-soft);
   border-color: rgba(225, 29, 72, 0.24);
   color: var(--accent-ruby-ink);
+}
+
+.agent-bubble.is-pending {
+  background: var(--accent-amber-soft);
+  border-color: rgba(229, 149, 26, 0.28);
+}
+
+.pending-bar {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(180, 105, 14, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pending-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pending-id {
+  font-size: 11px;
+  color: var(--accent-amber-ink);
+}
+
+.pending-exp {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.pending-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .agent-meta {
