@@ -1,0 +1,14 @@
+.git
+.gitignore
+AGENTS.md
+PLAN.md
+.env
+.env.*
+target/
+data/
+models/*.onnx
+models/*.bin
+web/node_modules/
+web/dist/
+web/.vite/
+*.log

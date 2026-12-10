@@ -10,11 +10,13 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me-mysql-pass}
     volumes:
       - mysql_data:/var/lib/mysql
+    networks:
+      - hermes-net
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-change-me-mysql-root}"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7.4-alpine
@@ -23,11 +25,21 @@ services:
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-change-me-redis-pass}"]
     volumes:
       - redis_data:/data
+    networks:
+      - hermes-net
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-change-me-redis-pass}", "ping"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+
+  upstream-llm-sandbox:
+    build:
+      context: ./docker/upstream-llm-sandbox
+    container_name: hermes-upstream-sandbox
+    restart: unless-stopped
+    networks:
+      - hermes-net
 
   hermes-agent-pro:
     build:
@@ -44,21 +56,69 @@ services:
       - "${HERMES_PRO_PORT:-8080}:8080"
     environment:
       SERVER_PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-hermes_agent_pro}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-hermes_agent_pro}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-hermes}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-change-me-mysql-pass}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me-redis-pass}
       JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET:-change-me-to-a-32-byte-random-secret}
-      HERMES_RUNTIME_IMAGE: ${HERMES_RUNTIME_IMAGE:-ghcr.io/nousresearch/hermes-agent:v1.0.0}
-      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
-      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
-      WECOM_CORP_ID: ${WECOM_CORP_ID:-}
-      WECOM_AGENT_SECRET: ${WECOM_AGENT_SECRET:-}
+      HERMES_RUNTIME_MODE: ${HERMES_RUNTIME_MODE:-DOCKER_CONTAINER}
+      HERMES_RUNTIME_IMAGE: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.0.0}
+      HERMES_PROFILE_ROOT_DIR: /app/data/profiles
+      HERMES_CONTROL_PLANE_PROXY_URL: http://hermes-agent-pro:8080/proxy/v1
+      HERMES_FINANCE_ENDPOINT: http://hermes-finance:8642
+      HERMES_RND_ENDPOINT: http://hermes-rnd:8642
+      UPSTREAM_OPENAI_BASE_URL: ${UPSTREAM_OPENAI_BASE_URL:-http://upstream-llm-sandbox:9090/v1}
+      UPSTREAM_OPENAI_API_KEY: ${UPSTREAM_OPENAI_API_KEY:-}
+      UPSTREAM_ANTHROPIC_BASE_URL: ${UPSTREAM_ANTHROPIC_BASE_URL:-http://upstream-llm-sandbox:9090/v1}
+      UPSTREAM_ANTHROPIC_API_KEY: ${UPSTREAM_ANTHROPIC_API_KEY:-}
       ONNX_GUARD_ENABLED: ${ONNX_GUARD_ENABLED:-false}
+      ONNX_GUARD_MODEL_REPO: ${ONNX_GUARD_MODEL_REPO:-joey-zhou/shield-onnx-bi}
+      ONNX_GUARD_MODEL_DIR: ${ONNX_GUARD_MODEL_DIR:-/app/models/shield-onnx-bi}
+      ONNX_GUARD_MODE: ${ONNX_GUARD_MODE:-AUDIT_ONLY}
     volumes:
       - ./data/profiles:/app/data/profiles
       - ./models:/app/models:ro
+    networks:
+      - hermes-net
+
+  hermes-finance:
+    build:
+      context: ./docker/hermes-profile-sandbox
+    container_name: hermes-finance
+    restart: unless-stopped
+    depends_on:
+      - hermes-agent-pro
+    environment:
+      HERMES_HOME: /opt/data
+      HERMES_DEPT_ID: finance
+      HERMES_PROFILE_CODE: finance-core
+      API_SERVER_PORT: 8642
+    volumes:
+      - ./data/profiles/acme/finance-core:/opt/data
+    networks:
+      - hermes-net
+
+  hermes-rnd:
+    build:
+      context: ./docker/hermes-profile-sandbox
+    container_name: hermes-rnd
+    restart: unless-stopped
+    depends_on:
+      - hermes-agent-pro
+    environment:
+      HERMES_HOME: /opt/data
+      HERMES_DEPT_ID: rnd
+      HERMES_PROFILE_CODE: rnd-core
+      API_SERVER_PORT: 8642
+    volumes:
+      - ./data/profiles/acme/rnd-core:/opt/data
+    networks:
+      - hermes-net
+
+networks:
+  hermes-net:
+    driver: bridge
 
 volumes:
   mysql_data:

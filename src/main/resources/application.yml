@@ -1,0 +1,84 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: hermes-agent-pro
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/hermes_agent_pro?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${SPRING_DATASOURCE_USERNAME:hermes}
+    password: ${SPRING_DATASOURCE_PASSWORD:change-me-mysql-pass}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:change-me-redis-pass}
+      timeout: 3s
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 86400
+  active-timeout: -1
+  is-concurrent: true
+  is-share: false
+  is-log: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+
+hermes:
+  security:
+    secret-key: ${JWT_SIGNING_SECRET:change-me-to-a-32-byte-random-secret}
+    bootstrap-demo-data: ${HERMES_BOOTSTRAP_DEMO_DATA:true}
+  runtime:
+    mode: ${HERMES_RUNTIME_MODE:PROCESS_PROFILE}
+    profile-root-dir: ${HERMES_PROFILE_ROOT_DIR:./data/profiles}
+    docker-image: ${HERMES_RUNTIME_IMAGE:nousresearch/hermes-agent:v1.0.0}
+    docker-network: ${HERMES_DOCKER_NETWORK:hermes-net}
+    control-plane-proxy-url: ${HERMES_CONTROL_PLANE_PROXY_URL:http://hermes-agent-pro:8080/proxy/v1}
+    max-profiles: ${HERMES_POOL_MAX_PROFILES:20}
+    port-range-start: ${HERMES_PORT_RANGE_START:8700}
+    hermes-command: ${HERMES_CLI_COMMAND:}
+    connect-timeout-ms: 5000
+    read-timeout-ms: 120000
+    default-finance-endpoint: ${HERMES_FINANCE_ENDPOINT:http://127.0.0.1:8701}
+    default-rnd-endpoint: ${HERMES_RND_ENDPOINT:http://127.0.0.1:8702}
+  proxy:
+    openai-base-url: ${UPSTREAM_OPENAI_BASE_URL:https://api.openai.com/v1}
+    openai-api-key: ${UPSTREAM_OPENAI_API_KEY:}
+    anthropic-base-url: ${UPSTREAM_ANTHROPIC_BASE_URL:https://api.anthropic.com/v1}
+    anthropic-api-key: ${UPSTREAM_ANTHROPIC_API_KEY:}
+    usd-to-cny-rate: ${HERMES_USD_TO_CNY_RATE:7.20}
+    default-input-price-per-1m-usd: 0.50
+    default-output-price-per-1m-usd: 1.50
+    min-reserve-usd: 0.000100
+  guard:
+    onnx-enabled: ${ONNX_GUARD_ENABLED:false}
+    model-repo: ${ONNX_GUARD_MODEL_REPO:joey-zhou/shield-onnx-bi}
+    model-dir: ${ONNX_GUARD_MODEL_DIR:./models/shield-onnx-bi}
+    model-file: ${ONNX_GUARD_MODEL_FILE:model_int8.onnx}
+    tokenizer-file: ${ONNX_GUARD_TOKENIZER_FILE:tokenizer.json}
+    mode: ${ONNX_GUARD_MODE:AUDIT_ONLY}
+    block-threshold: 0.85
+    approval-threshold: 0.60
