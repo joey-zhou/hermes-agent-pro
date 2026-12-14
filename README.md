@@ -4,7 +4,7 @@
 
 **Enterprise Multi-Tenant Java Control Plane, RBAC Governance, Budget Circuit Breaker, Local ONNX Safety Guard & IM/Voice Bridge for [`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent)**
 
-[English](./README.md) | [简体中文](./README_CN.md) | [Architecture](./docs/ARCHITECTURE.md)
+[English](./README.md) | [简体中文](./README_CN.md) | [Architecture](./docs/ARCHITECTURE.md) | [Changelog](./CHANGELOG.md)
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/)
@@ -12,6 +12,12 @@
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1-6DB33F.svg)](https://spring.io/projects/spring-ai)
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D.svg)](https://vuejs.org/)
 [![Status](https://img.shields.io/badge/Status-v0.1.0%20Ready-10B981.svg)](#roadmap)
+
+<br />
+
+<img src="./docs/assets/demo.gif" alt="hermes-agent-pro 15-second walkthrough: multi-tenant isolation, four-tier guard & contextual approval, and $0.01 budget circuit breaker" width="100%" />
+
+<sub>Live walkthrough: Finance ‖ R&amp;D 0% cross-tenant memory leakage · Four-tier guard &amp; contextual approval · $0.01 HTTP 429 hard budget circuit breaker</sub>
 
 </div>
 
@@ -73,7 +79,7 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for isolation boundaries, pro
 
 ---
 
-## Planned Features
+## Core Capabilities
 
 - **Multi-Tenant RBAC & Profile Isolation**
   - Three-tier role hierarchy (`Org Admin`, `Agent Builder`, `Member`) backed by Sa-Token and optional OIDC/LDAP sync.

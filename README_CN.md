@@ -4,7 +4,7 @@
 
 **面向 [`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent) 的企业级 Java 多租户控制面、RBAC 权限治理、预算熔断、零显存本地 ONNX 安全护栏与企微/飞书/语音桥接服务端**
 
-[English](./README.md) | [简体中文](./README_CN.md) | [架构设计](./docs/ARCHITECTURE.md)
+[English](./README.md) | [简体中文](./README_CN.md) | [架构设计](./docs/ARCHITECTURE.md) | [更新日志](./CHANGELOG.md)
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/)
@@ -12,6 +12,12 @@
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1-6DB33F.svg)](https://spring.io/projects/spring-ai)
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D.svg)](https://vuejs.org/)
 [![Status](https://img.shields.io/badge/Status-v0.1.0%20就绪-10B981.svg)](#路线图)
+
+<br />
+
+<img src="./docs/assets/demo.gif" alt="hermes-agent-pro 15 秒实录演示：双部门零串记忆、四档分级安全审批与 $0.01 预算硬熔断" width="100%" />
+
+<sub>实录演示：财务部 ‖ 研发部 0% 跨部门记忆泄露 · 四档分级安全护栏与上下文审批 · $0.01 预算 HTTP 429 硬熔断与实时账本</sub>
 
 </div>
 
@@ -73,7 +79,7 @@ flowchart LR
 
 ---
 
-## 规划特性
+## 核心能力
 
 - **多租户 RBAC 与零串记忆隔离**
   - 基于 Sa-Token 构建 `组织管理员 / Agent 构建者 / 普通成员` 三层角色模型，支持按部门隔离记忆目录、Skills 白名单与凭据密文。
