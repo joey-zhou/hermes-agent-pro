@@ -110,8 +110,11 @@ cd hermes-agent-pro
 cp .env.example .env
 # Edit .env as needed (upstream LLM keys, Feishu/WeCom webhooks, or optional ONNX/Voice toggles)
 
-# 3. Build and start the full control plane + isolated Finance & R&D runtimes
+# 3. Build and start the full control plane + isolated Finance & R&D runtimes (zero-key local sandbox)
 docker compose up -d --build
+
+# Or run with real upstream NousResearch/hermes-agent:v1.0.0 runtime containers (per-dept named volumes)
+docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d --build
 ```
 
 Open `http://127.0.0.1:8080` (or the port set in `HERMES_PRO_PORT`). Built-in demo accounts (default password `Demo@2026`):

@@ -3,6 +3,7 @@ package io.github.joeyzhou.hermes.ledger;
 import io.github.joeyzhou.hermes.config.HermesProperties;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
@@ -51,6 +52,10 @@ public class ModelPricingCatalog {
         CostBreakdown est = calculate(model, Math.max(1, estimatedInputTokens), 256);
         BigDecimal minReserve = properties.getProxy().getMinReserveUsd();
         return est.costUsd().compareTo(minReserve) >= 0 ? est.costUsd() : minReserve;
+    }
+
+    public List<String> knownModels() {
+        return RATES.keySet().stream().sorted().toList();
     }
 
     public BigDecimal toCny(BigDecimal usd) {

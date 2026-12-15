@@ -74,30 +74,50 @@ public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
         String url = normalizeBaseUrl(profile.getEndpointUrl()) + "/v1/chat/completions";
         try {
             String body = objectMapper.writeValueAsString(buildChatPayload(profile, request, false));
-            HttpRequest httpRequest = withAuth(HttpRequest.newBuilder(URI.create(url)), apiToken)
+            HttpRequest.Builder builder = withAuth(HttpRequest.newBuilder(URI.create(url)), apiToken)
                     .timeout(Duration.ofMillis(properties.getRuntime().getReadTimeoutMs()))
                     .header("Content-Type", "application/json")
                     .header("X-Hermes-Tenant", profile.getTenantId())
                     .header("X-Hermes-Department", profile.getDeptId())
-                    .header("X-Hermes-Profile", profile.getProfileCode())
+                    .header("X-Hermes-Profile", profile.getProfileCode());
+            // 上游 Hermes v1.0 api_server 通过 X-Hermes-Session-Id / X-Hermes-Session-Key 维护会话与长期记忆边界。
+            builder.header("X-Hermes-Session-Key",
+                    profile.getTenantId() + ":" + profile.getDeptId() + ":" + profile.getProfileCode());
+            if (request.sessionId() != null && !request.sessionId().isBlank()) {
+                builder.header("X-Hermes-Session-Id", request.sessionId());
+            }
+            HttpRequest httpRequest = builder
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
             HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
             long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
             if (response.statusCode() == 429) {
+                String rawMsg = extractErrorMessage(response.body(), "部门预算已触顶（HTTP 429 Budget Exceeded）");
                 return new RuntimeChatResult(
                         429, "", resolveModel(profile, request), 0, 0, latencyMs,
-                        true, extractErrorMessage(response.body(), "部门预算已触顶（HTTP 429 Budget Exceeded）")
+                        true, extractBudgetSummary(rawMsg)
                 );
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                String errMsg = extractErrorMessage(response.body(), "Hermes 运行时返回 HTTP " + response.statusCode());
+                if (isWrappedBudgetExceeded(errMsg)) {
+                    return new RuntimeChatResult(
+                            429, "", resolveModel(profile, request), 0, 0, latencyMs,
+                            true, extractBudgetSummary(errMsg)
+                    );
+                }
                 return new RuntimeChatResult(
                         response.statusCode(), "", resolveModel(profile, request), 0, 0, latencyMs,
-                        false, extractErrorMessage(response.body(), "Hermes 运行时返回 HTTP " + response.statusCode())
+                        false, errMsg
                 );
             }
             JsonNode root = objectMapper.readTree(response.body());
             String content = root.path("choices").path(0).path("message").path("content").asString("");
+            if (isWrappedBudgetExceeded(content)) {
+                return new RuntimeChatResult(
+                        429, "", resolveModel(profile, request), 0, 0, latencyMs, true, extractBudgetSummary(content)
+                );
+            }
             String model = root.path("model").asString(resolveModel(profile, request));
             int promptTokens = root.path("usage").path("prompt_tokens").asInt(0);
             int completionTokens = root.path("usage").path("completion_tokens").asInt(0);
@@ -128,13 +148,19 @@ public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
         String url = normalizeBaseUrl(profile.getEndpointUrl()) + "/v1/chat/completions";
         try {
             String body = objectMapper.writeValueAsString(buildChatPayload(profile, request, true));
-            HttpRequest httpRequest = withAuth(HttpRequest.newBuilder(URI.create(url)), apiToken)
+            HttpRequest.Builder builder = withAuth(HttpRequest.newBuilder(URI.create(url)), apiToken)
                     .timeout(Duration.ofMillis(properties.getRuntime().getReadTimeoutMs()))
                     .header("Content-Type", "application/json")
                     .header("Accept", "text/event-stream")
                     .header("X-Hermes-Tenant", profile.getTenantId())
                     .header("X-Hermes-Department", profile.getDeptId())
-                    .header("X-Hermes-Profile", profile.getProfileCode())
+                    .header("X-Hermes-Profile", profile.getProfileCode());
+            builder.header("X-Hermes-Session-Key",
+                    profile.getTenantId() + ":" + profile.getDeptId() + ":" + profile.getProfileCode());
+            if (request.sessionId() != null && !request.sessionId().isBlank()) {
+                builder.header("X-Hermes-Session-Id", request.sessionId());
+            }
+            HttpRequest httpRequest = builder
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
             HttpResponse<InputStream> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofInputStream());
@@ -238,6 +264,30 @@ public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
 
     private String normalizeBaseUrl(String endpointUrl) {
         return endpointUrl.endsWith("/") ? endpointUrl.substring(0, endpointUrl.length() - 1) : endpointUrl;
+    }
+
+    private static String extractBudgetSummary(String text) {
+        if (text == null || text.isBlank()) {
+            return "部门预算已触顶（HTTP 429 Budget Exceeded）";
+        }
+        int marker = text.indexOf("部门 ");
+        if (marker >= 0) {
+            return text.substring(marker).trim();
+        }
+        int http429 = text.indexOf("HTTP 429:");
+        if (http429 >= 0) {
+            return text.substring(http429 + 9).trim();
+        }
+        return text.trim();
+    }
+
+    private static boolean isWrappedBudgetExceeded(String text) {
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        return text.contains("BUDGET_EXCEEDED")
+                || text.contains("已达日预算上限")
+                || text.contains("已达月预算上限");
     }
 
     private String extractErrorMessage(String rawBody, String fallback) {

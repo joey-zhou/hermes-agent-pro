@@ -1,0 +1,56 @@
+# Overlay Compose file to replace the built-in lightweight sandboxes with real
+# upstream NousResearch/hermes-agent v1.0.0 runtime containers while keeping
+# zero raw upstream API keys inside agent containers.
+#
+# Uses per-department native named Docker volumes so AF_UNIX control sockets
+# (gateway.sock) and SQLite WAL (state.db) work cleanly on Windows, macOS, and Linux.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d --build
+
+services:
+  hermes-agent-pro:
+    volumes: !override
+      - hermes_finance_data:/app/data/profiles/acme/finance-core
+      - hermes_rnd_data:/app/data/profiles/acme/rnd-core
+      - ./models:/app/models:ro
+
+  hermes-finance:
+    build: !reset null
+    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.0.0}
+    depends_on:
+      hermes-agent-pro:
+        condition: service_healthy
+    environment:
+      HERMES_HOME: /opt/data
+      HERMES_UID: ${HERMES_UID:-1000}
+      HERMES_GID: ${HERMES_GID:-1000}
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: "0.0.0.0"
+      API_SERVER_PORT: "8642"
+      API_SERVER_KEY: ${HERMES_FINANCE_API_KEY:-hp_rt_finance-core_local}
+    volumes: !override
+      - hermes_finance_data:/opt/data
+    command: ["gateway", "run"]
+
+  hermes-rnd:
+    build: !reset null
+    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.0.0}
+    depends_on:
+      hermes-agent-pro:
+        condition: service_healthy
+    environment:
+      HERMES_HOME: /opt/data
+      HERMES_UID: ${HERMES_UID:-1000}
+      HERMES_GID: ${HERMES_GID:-1000}
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: "0.0.0.0"
+      API_SERVER_PORT: "8642"
+      API_SERVER_KEY: ${HERMES_RND_API_KEY:-hp_rt_rnd-core_local}
+    volumes: !override
+      - hermes_rnd_data:/opt/data
+    command: ["gateway", "run"]
+
+volumes:
+  hermes_finance_data:
+  hermes_rnd_data:

@@ -7,13 +7,25 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = int(os.environ.get("PORT", "9090"))
 
 
+def _flatten_content(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict) and item.get("text"):
+                parts.append(str(item["text"]))
+        return "\n".join(parts)
+    return str(content or "")
+
+
 def extract_context(messages: list[dict]) -> tuple[str, list[str], str]:
     profile = "unknown"
     memories: list[str] = []
-    user_text = ""
+    user_turns: list[str] = []
     for msg in messages:
         role = msg.get("role")
-        content = str(msg.get("content", ""))
+        content = _flatten_content(msg.get("content", ""))
         if role == "system":
             m = re.search(r"profile=([a-zA-Z0-9_-]+)", content)
             if m:
@@ -25,7 +37,14 @@ def extract_context(messages: list[dict]) -> tuple[str, list[str], str]:
                     if line.startswith("- "):
                         memories.append(line[2:].strip())
         elif role == "user":
-            user_text = content.strip()
+            text = content.strip()
+            if text:
+                user_turns.append(text)
+    user_text = user_turns[-1] if user_turns else ""
+    # 兼容真实上游 Hermes v1.0.0：将同一隔离会话 state.db 中的历史用户记忆轮次纳入召回上下文。
+    for prev in user_turns[:-1]:
+        if any(k in prev.lower() for k in ("记住", "记录", "保存", "写入记忆", "remember", "memorize", "secret:")):
+            memories.append(prev)
     return profile, memories, user_text
 
 
@@ -88,6 +107,15 @@ class UpstreamSandboxHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path == "/health":
             self._send_json(200, {"status": "ok"})
+            return
+        if self.path.endswith("/models"):
+            self._send_json(200, {
+                "object": "list",
+                "data": [
+                    {"id": "gpt-4o", "object": "model", "owned_by": "upstream-sandbox"},
+                    {"id": "gpt-4o-mini", "object": "model", "owned_by": "upstream-sandbox"},
+                ],
+            })
             return
         self._send_json(404, {"error": {"message": "Not Found"}})
 

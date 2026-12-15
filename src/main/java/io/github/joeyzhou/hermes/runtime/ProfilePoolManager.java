@@ -273,6 +273,8 @@ public class ProfilePoolManager {
         env.put("HERMES_DEPT_ID", profile.getDeptId());
         env.put("HERMES_PROFILE_CODE", profile.getProfileCode());
         env.put("API_SERVER_ENABLED", "true");
+        // 上游 Hermes v1.0 容器默认只监听 127.0.0.1，跨容器通信必须显式绑定 0.0.0.0。
+        env.put("API_SERVER_HOST", dockerMode ? "0.0.0.0" : "127.0.0.1");
         env.put("API_SERVER_PORT", String.valueOf(dockerMode ? 8642 : profile.getHostPort()));
         env.put("API_SERVER_KEY", profileApiToken == null ? "" : profileApiToken);
         env.put("OPENAI_BASE_URL", proxyUrl);
@@ -282,15 +284,17 @@ public class ProfilePoolManager {
 
         String configYaml = """
                 model:
-                  provider: openai-api
+                  provider: custom
                   default: %s
                   base_url: %s
+                  api_mode: chat_completions
                 memory:
                   isolated_profile: %s
                   tenant_id: %s
                   dept_id: %s
                 api_server:
                   enabled: true
+                  host: %s
                   port: %d
                 """.formatted(
                 profile.getDefaultModel() != null ? profile.getDefaultModel() : "gpt-4o-mini",
@@ -298,6 +302,7 @@ public class ProfilePoolManager {
                 profile.getProfileCode(),
                 profile.getTenantId(),
                 profile.getDeptId(),
+                dockerMode ? "0.0.0.0" : "127.0.0.1",
                 dockerMode ? 8642 : profile.getHostPort()
         );
 
@@ -331,6 +336,10 @@ public class ProfilePoolManager {
 
             StringBuilder envFile = new StringBuilder();
             for (Map.Entry<String, String> entry : spec.environment().entrySet()) {
+                // HERMES_HOME 仅应由容器/进程启动环境注入，避免上游 dotenv 告警。
+                if ("HERMES_HOME".equals(entry.getKey())) {
+                    continue;
+                }
                 envFile.append(entry.getKey()).append('=').append(entry.getValue()).append('\n');
             }
             Files.writeString(dir.resolve(".env"), envFile.toString(), StandardCharsets.UTF_8);

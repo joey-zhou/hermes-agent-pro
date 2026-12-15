@@ -18,10 +18,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -41,20 +44,24 @@ public class ModelProxyService {
     private static final Logger log = LoggerFactory.getLogger(ModelProxyService.class);
 
     private final BudgetService budgetService;
+    private final ModelPricingCatalog pricingCatalog;
     private final HmsUpstreamProviderMapper upstreamProviderMapper;
     private final SecretCrypto secretCrypto;
     private final HermesProperties properties;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
+    @Autowired
     public ModelProxyService(
             BudgetService budgetService,
+            ModelPricingCatalog pricingCatalog,
             HmsUpstreamProviderMapper upstreamProviderMapper,
             SecretCrypto secretCrypto,
             HermesProperties properties,
             ObjectMapper objectMapper
     ) {
         this.budgetService = budgetService;
+        this.pricingCatalog = pricingCatalog;
         this.upstreamProviderMapper = upstreamProviderMapper;
         this.secretCrypto = secretCrypto;
         this.properties = properties;
@@ -65,7 +72,41 @@ public class ModelProxyService {
                 .build();
     }
 
-    public ResponseEntity<?> forwardOpenAiChat(
+    public ModelProxyService(
+            BudgetService budgetService,
+            HmsUpstreamProviderMapper upstreamProviderMapper,
+            SecretCrypto secretCrypto,
+            HermesProperties properties,
+            ObjectMapper objectMapper
+    ) {
+        this(budgetService, new ModelPricingCatalog(properties), upstreamProviderMapper, secretCrypto, properties, objectMapper);
+    }
+
+    /**
+     * 供上游 Hermes v1.0.0 自定义 OpenAI Provider 启动与运行期拉取可用模型清单。
+     */
+    public ResponseEntity<?> listModels(String authorizationHeader) {
+        String rawVirtualKey = extractBearerToken(authorizationHeader);
+        try {
+            budgetService.authenticateVirtualKey(rawVirtualKey);
+        } catch (ApiException ex) {
+            return ResponseEntity.status(ex.getStatus())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(errorBodyMap(ex.getCode(), ex.getMessage()));
+        }
+        long created = Instant.now().getEpochSecond();
+        List<Map<String, Object>> data = pricingCatalog.knownModels().stream()
+                .map(id -> Map.<String, Object>of(
+                        "id", id,
+                        "object", "model",
+                        "created", created,
+                        "owned_by", "hermes-agent-pro"
+                ))
+                .toList();
+        return ResponseEntity.ok(Map.of("object", "list", "data", data));
+    }
+
+    public ResponseEntity<StreamingResponseBody> forwardOpenAiChat(
             String authorizationHeader,
             String userIdHeader,
             String rawRequestBody
@@ -74,7 +115,7 @@ public class ModelProxyService {
         return forwardRequest("OPENAI", rawVirtualKey, userIdHeader, null, rawRequestBody);
     }
 
-    public ResponseEntity<?> forwardAnthropicMessages(
+    public ResponseEntity<StreamingResponseBody> forwardAnthropicMessages(
             String xApiKeyHeader,
             String authorizationHeader,
             String anthropicVersionHeader,
@@ -87,7 +128,7 @@ public class ModelProxyService {
         return forwardRequest("ANTHROPIC", rawVirtualKey, userIdHeader, anthropicVersionHeader, rawRequestBody);
     }
 
-    private ResponseEntity<?> forwardRequest(
+    private ResponseEntity<StreamingResponseBody> forwardRequest(
             String protocol,
             String rawVirtualKey,
             String userIdHeader,
@@ -154,7 +195,7 @@ public class ModelProxyService {
         );
     }
 
-    private ResponseEntity<?> executeBlocking(
+    private ResponseEntity<StreamingResponseBody> executeBlocking(
             String protocol,
             HmsVirtualKey virtualKey,
             BudgetService.BudgetReservation reservation,
@@ -169,9 +210,7 @@ public class ModelProxyService {
             long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 budgetService.releaseReservationOnFailure(reservation);
-                return ResponseEntity.status(response.statusCode())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(response.body());
+                return jsonStreamResponse(response.statusCode(), response.body());
             }
 
             TokenUsage usage = parseBlockingUsage(protocol, response.body(), estimatedInputTokens);
@@ -179,9 +218,7 @@ public class ModelProxyService {
                     virtualKey, reservation, protocol, model, userId,
                     usage.promptTokens(), usage.completionTokens(), latencyMs, "COMPLETED"
             );
-            return ResponseEntity.status(response.statusCode())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(response.body());
+            return jsonStreamResponse(response.statusCode(), response.body());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             budgetService.releaseReservationOnFailure(reservation);
@@ -193,7 +230,7 @@ public class ModelProxyService {
         }
     }
 
-    private ResponseEntity<?> executeStreaming(
+    private ResponseEntity<StreamingResponseBody> executeStreaming(
             String protocol,
             HmsVirtualKey virtualKey,
             BudgetService.BudgetReservation reservation,
@@ -220,9 +257,7 @@ public class ModelProxyService {
             budgetService.releaseReservationOnFailure(reservation);
             try (InputStream errStream = response.body()) {
                 String body = new String(errStream.readAllBytes(), StandardCharsets.UTF_8);
-                return ResponseEntity.status(response.statusCode())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(body);
+                return jsonStreamResponse(response.statusCode(), body);
             } catch (IOException ex) {
                 return proxyError(HttpStatus.BAD_GATEWAY, "UPSTREAM_ERROR", "读取上游错误响应失败");
             }
@@ -333,8 +368,13 @@ public class ModelProxyService {
             }
             int in = node.path("usage").path("prompt_tokens").asInt(0);
             int out = node.path("usage").path("completion_tokens").asInt(0);
-            String deltaText = node.path("choices").path(0).path("delta").path("content").asString("");
-            return new StreamChunkUsage(in, out, deltaText.length());
+            JsonNode delta = node.path("choices").path(0).path("delta");
+            String deltaText = delta.path("content").asString("");
+            int chars = deltaText.length();
+            if (chars == 0 && delta.has("tool_calls")) {
+                chars = delta.path("tool_calls").toString().length();
+            }
+            return new StreamChunkUsage(in, out, chars);
         } catch (Exception ignored) {
             return new StreamChunkUsage(0, 0, 0);
         }
@@ -365,17 +405,38 @@ public class ModelProxyService {
         );
     }
 
-    private ResponseEntity<Map<String, Object>> proxyError(HttpStatus status, String code, String message) {
-        Map<String, Object> body = Map.of(
+    private ResponseEntity<StreamingResponseBody> jsonStreamResponse(int statusCode, String jsonBody) {
+        byte[] bytes = (jsonBody == null ? "" : jsonBody).getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.status(statusCode)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(out -> {
+                    out.write(bytes);
+                    out.flush();
+                });
+    }
+
+    private ResponseEntity<StreamingResponseBody> proxyError(HttpStatus status, String code, String message) {
+        byte[] bytes = objectMapper.writeValueAsString(errorBodyMap(code, message)).getBytes(StandardCharsets.UTF_8);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON);
+        // 预算硬熔断返回 x-should-retry: false，通知上游 Hermes 内置 openai-python SDK 立即中止无意义退避重试。
+        if (status == HttpStatus.TOO_MANY_REQUESTS) {
+            builder.header("x-should-retry", "false");
+        }
+        return builder.body(out -> {
+            out.write(bytes);
+            out.flush();
+        });
+    }
+
+    private static Map<String, Object> errorBodyMap(String code, String message) {
+        return Map.of(
                 "error", Map.of(
                         "message", message,
                         "type", code.toLowerCase(),
                         "code", code
                 )
         );
-        return ResponseEntity.status(status)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(body);
     }
 
     private static String extractBearerToken(String authorizationHeader) {

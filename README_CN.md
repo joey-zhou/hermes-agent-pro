@@ -108,8 +108,11 @@ cd hermes-agent-pro
 cp .env.example .env
 # 按需配置上游模型 Key、飞书/企业微信 Webhook 及可选 ONNX/语音开关
 
-# 3. 构建并一键启动控制面与 Finance / R&D 隔离实例
+# 3. 构建并一键启动控制面与 Finance / R&D 隔离实例（默认零密钥内置沙盒）
 docker compose up -d --build
+
+# 或切换为真实上游 NousResearch/hermes-agent:v1.0.0 容器镜像（按部门独立命名卷）
+docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d --build
 ```
 
 启动后访问 `http://127.0.0.1:8080`（或 `.env` 中 `HERMES_PRO_PORT` 指定端口）。默认演示账号（密码 `Demo@2026`）：

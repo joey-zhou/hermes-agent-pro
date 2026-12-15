@@ -59,6 +59,8 @@ class RuntimeIsolationTest {
 
         assertThat(spec.environment().get("OPENAI_BASE_URL")).isEqualTo("http://hermes-agent-pro:8080/proxy/v1");
         assertThat(spec.environment().get("OPENAI_API_KEY")).isEqualTo("hms_vk_scoped_finance_123");
+        assertThat(spec.environment().get("API_SERVER_HOST")).isEqualTo("0.0.0.0");
+        assertThat(spec.configYaml()).contains("provider: custom", "api_mode: chat_completions", "host: 0.0.0.0");
         assertThat(spec.environment().values())
                 .doesNotContain("sk-real-upstream-secret-do-not-leak", "sk-ant-real-secret-do-not-leak");
         assertThat(spec.dockerRunCommand())
@@ -88,11 +90,23 @@ class RuntimeIsolationTest {
         });
         server.createContext("/v1/chat/completions", exchange -> {
             String reqBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String sessionHeader = exchange.getRequestHeaders().getFirst("X-Hermes-Session-Id");
             if (reqBody.contains("trigger_429")) {
                 byte[] err = "{\"error\":{\"message\":\"Daily budget exceeded\"}}".getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(429, err.length);
                 try (OutputStream os = exchange.getResponseBody()) {
                     os.write(err);
+                }
+                return;
+            }
+            if (reqBody.contains("trigger_wrapped_429")) {
+                // 模拟上游 Hermes v1.0 捕获代理 429 后在 assistant 错误行里回传限流文案
+                byte[] wrapped = """
+                        {"id":"cmpl-w","model":"gpt-4o-mini","choices":[{"message":{"role":"assistant","content":"Provider rate limited: BUDGET_EXCEEDED 部门 finance 已达日预算上限"}}]}
+                        """.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, wrapped.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(wrapped);
                 }
                 return;
             }
@@ -108,9 +122,10 @@ class RuntimeIsolationTest {
                 }
                 return;
             }
-            byte[] ok = """
-                    {"id":"cmpl-1","model":"gpt-4o-mini","choices":[{"message":{"role":"assistant","content":"Q4 budget locked"}}],"usage":{"prompt_tokens":12,"completion_tokens":8}}
-                    """.getBytes(StandardCharsets.UTF_8);
+            String replyText = "Q4 budget locked:" + (sessionHeader != null ? sessionHeader : "none");
+            byte[] ok = ("""
+                    {"id":"cmpl-1","model":"gpt-4o-mini","choices":[{"message":{"role":"assistant","content":"%s"}}],"usage":{"prompt_tokens":12,"completion_tokens":8}}
+                    """.formatted(replyText)).getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, ok.length);
             try (OutputStream os = exchange.getResponseBody()) {
                 os.write(ok);
@@ -144,7 +159,7 @@ class RuntimeIsolationTest {
                             List.of(new HermesRuntimeAdapter.ChatMessage("user", "ping"))
                     ));
             assertThat(chatRes.httpStatus()).isEqualTo(200);
-            assertThat(chatRes.reply()).isEqualTo("Q4 budget locked");
+            assertThat(chatRes.reply()).isEqualTo("Q4 budget locked:s1");
             assertThat(chatRes.promptTokens()).isEqualTo(12);
 
             HermesRuntimeAdapter.RuntimeChatResult limited = adapter.chat(
@@ -155,6 +170,16 @@ class RuntimeIsolationTest {
                     ));
             assertThat(limited.httpStatus()).isEqualTo(429);
             assertThat(limited.budgetExceeded()).isTrue();
+
+            HermesRuntimeAdapter.RuntimeChatResult wrappedLimited = adapter.chat(
+                    profile, "rt-token",
+                    new HermesRuntimeAdapter.RuntimeChatRequest(
+                            "gpt-4o-mini", "s1", "u1",
+                            List.of(new HermesRuntimeAdapter.ChatMessage("user", "trigger_wrapped_429"))
+                    ));
+            assertThat(wrappedLimited.httpStatus()).isEqualTo(429);
+            assertThat(wrappedLimited.budgetExceeded()).isTrue();
+            assertThat(wrappedLimited.errorMessage()).isEqualTo("部门 finance 已达日预算上限");
 
             List<String> chunks = new ArrayList<>();
             adapter.streamChat(

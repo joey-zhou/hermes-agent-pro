@@ -5,6 +5,15 @@ All notable changes to `hermes-agent-pro` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-15
+
+### Fixed
+- **Spring Boot 4.2 Streaming Proxy Compatibility**: Explicitly declared `ResponseEntity<StreamingResponseBody>` on `/proxy/v1/chat/completions` and `/proxy/v1/messages` so Spring MVC 7.1 dispatches SSE streaming via `StreamingResponseBodyReturnValueHandler` when upstream `NousResearch/hermes-agent:v1.0.0` sends `stream: true`.
+- **Upstream Hermes v1.0.0 Protocol Alignment**: Added `API_SERVER_HOST=0.0.0.0`, `provider: custom` + `api_mode: chat_completions` in materialized `config.yaml`, `X-Hermes-Session-Id` / `X-Hermes-Session-Key` session headers, `GET /proxy/v1/models`, `x-should-retry: false` on `HTTP 429` budget cutoffs, clean extraction of wrapped upstream rate-limit messages, and `404` mapping for `NoResourceFoundException`.
+
+### Added
+- **`docker-compose.upstream.yml` Overlay**: One-command Compose overlay to run real upstream `nousresearch/hermes-agent:v1.0.0` containers per department with isolated named Docker volumes (preserving native AF_UNIX `gateway.sock` and SQLite WAL across Windows, macOS, and Linux) and control-plane startup healthchecks.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added

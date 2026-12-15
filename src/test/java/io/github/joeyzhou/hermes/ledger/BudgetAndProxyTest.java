@@ -175,6 +175,11 @@ class BudgetAndProxyTest {
                     budgetService, null, crypto, props, objectMapper
             );
 
+            // 0. OpenAI 模型清单端点校验（上游 Hermes custom provider 启动探测）
+            ResponseEntity<?> modelsRes = proxyService.listModels("Bearer " + rawVk);
+            assertThat(modelsRes.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(modelsRes.getBody().toString()).contains("gpt-4o", "claude-sonnet-4-5");
+
             // 1. Anthropic 协议转发验证：真实上游 key 注入 + 扣费记账
             ResponseEntity<?> antRes = proxyService.forwardAnthropicMessages(
                     rawVk, null, "2023-06-01", "u-fin",
@@ -195,13 +200,16 @@ class BudgetAndProxyTest {
             String sseText = captured.toString(StandardCharsets.UTF_8);
             assertThat(sseText).contains("Audit ").contains("passed").contains("[DONE]");
 
-            // 3. 紧接着下一笔请求立即触发 HTTP 429 Budget Exceeded 硬熔断
-            ResponseEntity<?> blocked = proxyService.forwardOpenAiChat(
+            // 3. 紧接着下一笔请求立即触发 HTTP 429 Budget Exceeded 硬熔断并附带 x-should-retry: false
+            ResponseEntity<StreamingResponseBody> blocked = proxyService.forwardOpenAiChat(
                     "Bearer " + rawVk, "u-fin",
                     "{\"model\":\"gpt-4o\",\"stream\":false,\"messages\":[{\"role\":\"user\",\"content\":\"next turn\"}]}"
             );
             assertThat(blocked.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-            assertThat(blocked.getBody().toString()).contains("BUDGET_EXCEEDED");
+            assertThat(blocked.getHeaders().getFirst("x-should-retry")).isEqualTo("false");
+            ByteArrayOutputStream blockedOut = new ByteArrayOutputStream();
+            blocked.getBody().writeTo(blockedOut);
+            assertThat(blockedOut.toString(StandardCharsets.UTF_8)).contains("BUDGET_EXCEEDED");
         } finally {
             upstream.stop(0);
         }
