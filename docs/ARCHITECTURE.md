@@ -17,14 +17,15 @@ Key architectural principles:
 
 | Layer | Package / Directory | Responsibilities |
 | :--- | :--- | :--- |
-| **Access & RBAC** | `io.github.joeyzhou.hermes.auth` | Tenant resolution, `ORG_ADMIN` / `BUILDER` / `MEMBER` RBAC via Sa-Token, optional OIDC/LDAP federation, API token scoping |
-| **Channel Bridges** | `io.github.joeyzhou.hermes.channel` | Web SSE gateway, Feishu/WeCom/DingTalk webhook & interactive card adapters, optional WebRTC/ESP32 voice bridge plugin |
-| **Policy & ONNX Guard** | `io.github.joeyzhou.hermes.guard` | Deterministic command/path allowlists, reversible request-scoped PII redaction, optional local ONNX Runtime prompt-injection scoring |
-| **Approval Workflow** | `io.github.joeyzhou.hermes.approval` | Intercepts high-risk tool calls (shell write, DB mutation, external HTTP), persists pending ticket, dispatches IM card, resumes or aborts execution |
-| **Model Proxy & Ledger** | `io.github.joeyzhou.hermes.ledger` | OpenAI/Anthropic-compatible proxy endpoint for Hermes runtimes; real-time token metering, cost calculation, soft alerts, and hard Redis-backed circuit breakers |
-| **Runtime Pool Manager** | `io.github.joeyzhou.hermes.runtime` | Lifecycle orchestration of isolated Hermes v1.0 containers/profiles (`create`, `health`, `recycle`, `quota`, `env injection`) |
-| **Audit & Observability** | `io.github.joeyzhou.hermes.audit` | Immutable audit events (who invoked which profile, tool calls, approval verdicts, cost deltas) + Micrometer/Actuator metrics |
-| **Frontend Console** | `web/` | Vue 3.5 + TypeScript 5.9 + Ant Design Vue 4.2 enterprise console (tenant dashboard, cost charts, approval queue, live audit viewer, workspace chat) |
+| **Access & RBAC** | `io.github.joeyzhou.hermes.auth` | Tenant resolution, `ORG_ADMIN` / `BUILDER` / `MEMBER` RBAC via Sa-Token, encrypted user credentials, and profile access isolation |
+| **Channel Bridges** | `io.github.joeyzhou.hermes.channel` | Web SSE workspace gateway, Feishu event/card-action webhooks, and WeCom SHA-1 signature-verified callback adapters |
+| **Policy & ONNX Guard** | `io.github.joeyzhou.hermes.guard` | Four-tier execution rules (`ALLOW` / `BLOCK` / `SELF_CONFIRM` / `REQUIRE_APPROVAL`), hidden Unicode Tag sanitizer, reversible request-scoped PII redaction, and in-JVM ONNX Runtime (`joey-zhou/shield-onnx-bi`) with Fail-Closed fallback |
+| **Approval Workflow** | `io.github.joeyzhou.hermes.approval` | Inline requester self-confirmation (`cfm_*`) for local sensitive actions; contextual manager tickets (`apr_*`) with `taskContext`, 5-minute auto-expiry, withdraw, 24h departmental exemption, and post-approval resume |
+| **Model Proxy & Ledger** | `io.github.joeyzhou.hermes.ledger` | OpenAI/Anthropic-compatible streaming proxy on JDK 25 virtual threads; real-time USD/CNY token metering, soft alerts, and atomic Redis Lua micro-USD hard circuit breakers |
+| **Runtime Pool Manager** | `io.github.joeyzhou.hermes.runtime` | Versioned `HermesRuntimeAdapter` and `ProfilePoolManager` orchestrating isolated Hermes v1.0 processes or containers (`PROCESS_PROFILE` / `DOCKER_CONTAINER`) |
+| **Voice Plugin** *(Optional)* | `io.github.joeyzhou.hermes.voice` | Feature-flagged (`hermes.voice.enabled=true`) WebSocket/REST voice & ESP32-S3 bridge with Clean-Room Apache-2.0 speaker verification gate and `ExternalAgentAdapter` SPI |
+| **Audit & Observability** | `io.github.joeyzhou.hermes.audit` | Append-only MySQL audit events (user, profile, model, token delta, guard verdict, approval ticket, latency) + Actuator health/metrics |
+| **Frontend Console** | `web/` | Vue 3.5 + TypeScript 5.9 + Ant Design Vue 4.2 enterprise console (dual-chamber workspace, approval queue, budget ledger, profile & guard policy panel, audit log) |
 
 ---
 
@@ -34,7 +35,10 @@ Key architectural principles:
 2. **Pre-Flight Safety Check**: `guard` scans input text (and any attached MCP/file payloads) for hidden Unicode smuggling, known destructive patterns, and optional local ONNX prompt-injection scores. Configured PII entities can be replaced with reversible request-scoped tokens (`[PII_PHONE_1]`).
 3. **Runtime Dispatch**: `runtime` forwards the request to the tenant's isolated Hermes v1.0 instance over the internal Docker network.
 4. **Controlled LLM Egress**: When Hermes calls an LLM, traffic routes through `ledger` using a scoped virtual key. `ledger` enforces tenant/user budgets in Redis before forwarding to the configured upstream model provider and records exact token usage.
-5. **High-Risk Tool Interception**: When a configured high-risk tool hook fires, `approval` suspends execution, persists a pending action record in MySQL, and pushes an interactive approval card to the assigned reviewer's IM app. Execution continues only upon signed approval.
+5. **Tiered Approval & Interception**:
+   - **Absolute Redline (`BLOCK`)**: Secret reads (`.env` / `~/.ssh` / private keys), exfiltration commands, or hidden Unicode Tag injections are hard-blocked immediately (`HTTP 403`) without creating approval spam.
+   - **Local Sensitive (`SELF_CONFIRM`)**: Commands like `rm -rf` generate an inline self-confirm ticket (`cfm_*`) handled solely by the operator without entering the manager queue.
+   - **Irreversible Org-Critical (`REQUIRE_APPROVAL`)**: Commands like `DROP TABLE` / `TRUNCATE` / `shutdown` create a contextual ticket (`apr_*`) carrying recent conversation `taskContext`, 5-minute auto-expiry, non-blocking chat, requester cancel, optional 24h departmental exemption, and Feishu/WeCom interactive approval cards. Execution resumes automatically upon approval.
 6. **Audit & Response**: Output is restored (if reversible PII masking was active), streamed back to the caller, and logged immutably to `audit`.
 
 ---
@@ -42,12 +46,12 @@ Key architectural principles:
 ## 4. Storage & Infrastructure Topology
 
 - **MySQL 8.4**: Source of truth for tenants, users, roles, profile definitions, approval tickets, budget policies, model price catalogs, and audit logs (managed via Flyway migrations).
-- **Redis 7.4**: Distributed session state, real-time atomic budget counters (`INCRBYFLOAT` / sliding-window quotas), approval lock keys, and runtime routing cache.
+- **Redis 7.4**: Distributed Sa-Token sessions and atomic micro-USD integer budget counters via Redis Lua scripts (zero floating-point drift under concurrent virtual-thread bursts).
 - **Isolated Runtime Volumes**: Per-tenant mounted profile directories (`./data/profiles/<tenant_id>/<profile_id>`) with strict filesystem boundaries and non-root execution defaults.
 
 ---
 
 ## 5. Optional Plugin Extension Points
 
-- **Voice & Hardware Adapter (`VoiceBridgeAdapter`)**: Decoupled SPI interface allowing WebRTC browsers or ESP32-S3 audio endpoints to stream speech into a Hermes session with speaker-verification gating for privileged commands.
-- **External Agent Runtime Adapter (`AgentRuntimeAdapter`)**: While `NousResearch/hermes-agent` v1.0 is the primary runtime driver, the adapter SPI allows connecting compatible local agent runtimes (e.g., OpenClaw gateways) under the same budget, guard, and voice governance layer.
+- **Voice & Speaker Gate (`SpeakerVerificationGate` / `VoiceBridgeService`)**: Decoupled feature-flagged plugin (`hermes.voice.enabled=true`) allowing WebRTC browsers or ESP32-S3 audio endpoints to invoke isolated Hermes sessions behind a Clean-Room Apache-2.0 speaker verification gate and approval workflow.
+- **Runtime & External Agent Adapters (`HermesRuntimeAdapter` / `ExternalAgentAdapter`)**: While `NousResearch/hermes-agent` v1.0 is the primary runtime driver via `HttpHermesRuntimeAdapter`, `ExternalAgentAdapter` (with built-in `OpenClawGatewayAdapter`) allows connecting compatible external agent gateways under the same budget, guard, and voice governance layer.

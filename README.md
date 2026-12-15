@@ -6,6 +6,7 @@
 
 [English](./README.md) | [简体中文](./README_CN.md) | [Architecture](./docs/ARCHITECTURE.md) | [Changelog](./CHANGELOG.md)
 
+[![CI](https://github.com/joey-zhou/hermes-agent-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/joey-zhou/hermes-agent-pro/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)](https://spring.io/projects/spring-boot)
@@ -33,7 +34,7 @@ When engineering teams or enterprises attempt to roll out Hermes across departme
 | :--- | :--- | :--- |
 | **Tenancy & Memory Isolation** | Single-user backend or manual static `~/.hermes/profiles/` | Unified **Admin / Builder / Member** RBAC with container/profile-level isolated memory, workspace, and encrypted credentials |
 | **Budget & Cost Control** | Per-provider API keys with no departmental hard cap | Real-time **multi-provider token & cost ledger** with per-department/per-user daily & monthly hard circuit breakers |
-| **Security & Tool Approval** | Autonomous shell, file, and MCP execution | **Zero-GPU local ONNX prompt-injection & PII guard (`<15ms` CPU)** + interactive **Human-in-the-Loop approval gates** for high-risk actions |
+| **Security & Tool Approval** | Autonomous shell, file, and MCP execution | **Zero-GPU local ONNX prompt-injection & reversible PII guard (`<15ms` CPU)** + **four-tier execution governance** (redline hard-block, inline self-confirm, contextual manager approval with 5-min expiry & 24h exemption) |
 | **Enterprise Channels & Legacy Stack** | Personal chat bots (`hermes gateway setup`) | Native **WeCom / Feishu / DingTalk** org-synced approval cards, centralized audit trail, and **Java 25 / Spring Boot 4.2** integration |
 | **Voice & Hardware Bridge** *(Plugin)* | Text/desktop first | Optional low-latency **WebRTC / ESP32-S3 voice & speaker-verification gate** for hands-free agent control |
 

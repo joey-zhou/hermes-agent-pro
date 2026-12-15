@@ -6,6 +6,7 @@
 
 [English](./README.md) | [简体中文](./README_CN.md) | [架构设计](./docs/ARCHITECTURE.md) | [更新日志](./CHANGELOG.md)
 
+[![CI](https://github.com/joey-zhou/hermes-agent-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/joey-zhou/hermes-agent-pro/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)](https://spring.io/projects/spring-boot)
@@ -33,7 +34,7 @@
 | :--- | :--- | :--- |
 | **多租户与记忆隔离** | 单用户后端或手工配置静态 `~/.hermes/profiles/` | 统一 **管理员 / 构建者 / 成员** 三层 RBAC，按租户与部门实现容器/Profile 级记忆、工作区与加密凭据强隔离 |
 | **预算与成本治理** | 仅配置模型 API Key，缺少部门级硬上限 | 实时**全渠道 Token 与费用账本**（支持人民币/美元），支持按部门/人员设置日、月预算硬熔断，杜绝后台循环烧爆账单 |
-| **安全防护与审批闸门** | 自主执行 Shell、文件与 MCP 工具 | **零 GPU 本地 ONNX 提示注入与 PII 脱敏护栏（纯 CPU `<15ms`）** + 高危工具执行**人工交互式审批暂停/放行** |
+| **安全防护与审批闸门** | 自主执行 Shell、文件与 MCP 工具 | **零 GPU 本地 ONNX 提示注入与可逆 PII 脱敏护栏（纯 CPU `<15ms`）** + **四档实用分级治理**（红线硬拦、局部敏感本人确认、不可逆高危上下文审批与 5 分钟超时 / 24h 免审） |
 | **国内企业 IM 与 Java 生态** | 偏向个人机器人接入（`hermes gateway setup`） | 原生适配**企业微信 / 飞书 / 钉钉**组织架构路由与审批卡片、全量审计日志，以及 **Java 25 / Spring Boot 4.2** 企业内网集成 |
 | **语音与硬件桥接** *(可选插件)* | 以桌面/文字交互为主 | 可选低时延 **WebRTC / ESP32-S3 语音入口与声纹安全门禁**，支持免提语音调度并拦截高危命令 |
 
