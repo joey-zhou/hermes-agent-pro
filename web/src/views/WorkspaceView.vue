@@ -289,7 +289,7 @@
         <span class="dock-guard-text">
           Shield-ONNX
           <span class="mono dock-muted">
-            ({{ shieldStatus?.repoId || 'joey-zhou/shield-onnx-bi' }} · {{ shieldStatus?.license || 'Apache-2.0' }})
+            ({{ shieldStatus?.repoId || 'wolf-defender-edge' }} · {{ shieldStatus?.license || 'Apache-2.0' }})
           </span>
         </span>
       </div>

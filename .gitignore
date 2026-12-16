@@ -26,8 +26,8 @@ web/.vite/
 # Docker & local data volumes
 data/
 volumes/
-models/*.onnx
-models/*.bin
+models/*
+!models/README.md
 
 # IDE & OS
 .idea/

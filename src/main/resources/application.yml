@@ -77,12 +77,12 @@ hermes:
     onnx-enabled: ${ONNX_GUARD_ENABLED:false}
     auto-download: ${ONNX_GUARD_AUTO_DOWNLOAD:false}
     pii-redaction-enabled: ${HERMES_PII_REDACTION_ENABLED:true}
-    model-repo: ${ONNX_GUARD_MODEL_REPO:joey-zhou/shield-onnx-bi}
-    model-dir: ${ONNX_GUARD_MODEL_DIR:./models/shield-onnx-bi}
-    model-file: ${ONNX_GUARD_MODEL_FILE:model_int8.onnx}
+    model-repo: ${ONNX_GUARD_MODEL_REPO:patronus-studio/wolf-defender-prompt-injection-edge}
+    model-dir: ${ONNX_GUARD_MODEL_DIR:./models/wolf-defender-edge}
+    model-file: ${ONNX_GUARD_MODEL_FILE:onnx/int8_int4_embeddings_x86_weight_only/model.onnx}
     tokenizer-file: ${ONNX_GUARD_TOKENIZER_FILE:tokenizer.json}
     mode: ${ONNX_GUARD_MODE:REQUIRE_APPROVAL}
-    max-seq-length: 256
+    max-seq-length: ${ONNX_GUARD_MAX_SEQ_LENGTH:512}
     block-threshold: 0.85
     approval-threshold: 0.60
     approval-timeout-minutes: ${HERMES_APPROVAL_TIMEOUT_MINUTES:5}

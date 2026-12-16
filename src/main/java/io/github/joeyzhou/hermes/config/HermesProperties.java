@@ -272,12 +272,12 @@ public class HermesProperties {
         private boolean onnxEnabled = false;
         private boolean autoDownload = false;
         private boolean piiRedactionEnabled = true;
-        private String modelRepo = "joey-zhou/shield-onnx-bi";
-        private String modelDir = "./models/shield-onnx-bi";
-        private String modelFile = "model_int8.onnx";
+        private String modelRepo = "patronus-studio/wolf-defender-prompt-injection-edge";
+        private String modelDir = "./models/wolf-defender-edge";
+        private String modelFile = "onnx/int8_int4_embeddings_x86_weight_only/model.onnx";
         private String tokenizerFile = "tokenizer.json";
         private String mode = "REQUIRE_APPROVAL";
-        private int maxSeqLength = 256;
+        private int maxSeqLength = 512;
         private int approvalTimeoutMinutes = 5;
         private double blockThreshold = 0.85;
         private double approvalThreshold = 0.60;

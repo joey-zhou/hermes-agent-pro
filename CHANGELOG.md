@@ -5,6 +5,16 @@ All notable changes to `hermes-agent-pro` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-16
+
+### Added
+- **Pure-Java HuggingFace `tokenizer.json` Engine (`HuggingFaceJsonTokenizer`)**: Replaced the WordPiece-only loader with a zero-native-dependency pure-Java tokenizer supporting **BPE** (packed integer merge-rank tables, `Metaspace`, `ByteLevel`, UTF-8 `<0xXX>` byte fallback, and `TemplateProcessing`), **Unigram** (Viterbi DP), and **WordPiece**.
+- **Real Apache-2.0 ONNX Guard Integration (`patronus-studio/wolf-defender-prompt-injection-edge`)**: Defaulted the in-JVM ONNX guard to the live Apache-2.0 multilingual `60.8 MB` x86 quantized model (`onnx/int8_int4_embeddings_x86_weight_only/model.onnx`, ~20ms pure-CPU in Linux containers), with dynamic `config.json` `id2label` risk-class resolution, multi-class numerically stable softmax, atomic `.part` auto-download for nested repo paths, live UI toggle in `ProfilesView`, and `@Tag("onnx-models")` local benchmark coverage excluded from CI by default.
+
+### Changed
+- **Four-Tier ONNX Score Alignment**: High-confidence ONNX prompt-injection scores (`>= blockThreshold`) now hard-block (`BLOCK`) directly even in default `REQUIRE_APPROVAL` mode, reserving manager approval for borderline risk scores (`approvalThreshold..blockThreshold`).
+- **Docker Model Mount & Git Hygiene**: Exposed `ONNX_GUARD_MODEL_FILE` / `ONNX_GUARD_TOKENIZER_FILE` in `docker-compose.yml` and `.env.example`, enabled read-write `./models:/app/models` for in-container auto-download, and hardened `.gitignore` to exclude nested `models/*` weight subdirectories.
+
 ## [0.1.1] - 2026-12-15
 
 ### Fixed

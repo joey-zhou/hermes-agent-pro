@@ -18,7 +18,7 @@
       </div>
     </div>
 
-    <!-- Shield-ONNX Mount Card (joey-zhou/shield-onnx-bi) -->
+    <!-- Shield-ONNX Mount Card -->
     <section v-if="shieldStatus" class="glass-panel shield-card">
       <div class="shield-head">
         <div class="shield-title-group">
@@ -79,6 +79,13 @@
             {{ m }}
           </button>
         </div>
+        <button
+          type="button"
+          :class="['glass-btn', { 'glass-btn-primary': shieldStatus.enabled }]"
+          @click="updateGuardPolicy({ onnxEnabled: !shieldStatus.enabled })"
+        >
+          ONNX 推理：{{ shieldStatus.enabled ? '开启' : '关闭' }}
+        </button>
         <button
           type="button"
           :class="['glass-btn', { 'glass-btn-primary': shieldStatus.piiRedactionEnabled }]"
@@ -253,6 +260,7 @@ async function loadAll() {
 
 async function updateGuardPolicy(patch: {
   mode?: 'AUDIT_ONLY' | 'REQUIRE_APPROVAL' | 'BLOCK'
+  onnxEnabled?: boolean
   piiRedactionEnabled?: boolean
 }) {
   try {

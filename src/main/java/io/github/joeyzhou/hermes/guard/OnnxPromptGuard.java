@@ -3,7 +3,7 @@ package io.github.joeyzhou.hermes.guard;
 import java.util.Map;
 
 /**
- * 本地零显存 ONNX 安全护栏 SPI，默认对接 Apache-2.0 公开权重仓库 joey-zhou/shield-onnx-bi。
+ * 本地零显存 ONNX 安全护栏 SPI，默认对接 Apache-2.0 多语种轻量权重仓库并支持任意兼容 ONNX 分类模型热替换。
  */
 public interface OnnxPromptGuard {
 

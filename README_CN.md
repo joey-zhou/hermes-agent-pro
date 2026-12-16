@@ -34,7 +34,7 @@
 | :--- | :--- | :--- |
 | **多租户与记忆隔离** | 单用户后端或手工配置静态 `~/.hermes/profiles/` | 统一 **管理员 / 构建者 / 成员** 三层 RBAC，按租户与部门实现容器/Profile 级记忆、工作区与加密凭据强隔离 |
 | **预算与成本治理** | 仅配置模型 API Key，缺少部门级硬上限 | 实时**全渠道 Token 与费用账本**（支持人民币/美元），支持按部门/人员设置日、月预算硬熔断，杜绝后台循环烧爆账单 |
-| **安全防护与审批闸门** | 自主执行 Shell、文件与 MCP 工具 | **零 GPU 本地 ONNX 提示注入与可逆 PII 脱敏护栏（纯 CPU `<15ms`）** + **四档实用分级治理**（红线硬拦、局部敏感本人确认、不可逆高危上下文审批与 5 分钟超时 / 24h 免审） |
+| **安全防护与审批闸门** | 自主执行 Shell、文件与 MCP 工具 | **零 GPU 本地 ONNX 提示注入与可逆 PII 脱敏护栏（Apache-2.0，约 61 MB 纯 CPU）** + **四档实用分级治理**（红线硬拦、局部敏感本人确认、不可逆高危上下文审批与 5 分钟超时 / 24h 免审） |
 | **国内企业 IM 与 Java 生态** | 偏向个人机器人接入（`hermes gateway setup`） | 原生适配**企业微信 / 飞书 / 钉钉**组织架构路由与审批卡片、全量审计日志，以及 **Java 25 / Spring Boot 4.2** 企业内网集成 |
 | **语音与硬件桥接** *(可选插件)* | 以桌面/文字交互为主 | 可选低时延 **WebRTC / ESP32-S3 语音入口与声纹安全门禁**，支持免提语音调度并拦截高危命令 |
 
@@ -87,7 +87,7 @@ flowchart LR
 - **实时费用账本与硬预算熔断**
   - 内置兼容 OpenAI / Anthropic 协议的集中式模型代理，接管所有 Hermes 实例的模型流量，精确统计各部门、成员与技能的 Token 消耗并自动触发软告警与硬熔断。
 - **纯 CPU 本地 ONNX 安全阀（零显存依赖）**
-  - 进程内集成 ONNX Runtime（`<120MB` INT8 量化模型，纯 CPU 推理 `<15ms`），在消息、外部文档与 MCP 返回进入 Agent 前拦截间接提示注入，并支持请求级可逆 PII 脱敏还原。
+  - 进程内集成 ONNX Runtime 与纯 Java HuggingFace `tokenizer.json` 引擎（兼容 BPE / Unigram / WordPiece 与动态 `config.json` 标签解析），默认对接 Apache-2.0 多语种模型 [`patronus-studio/wolf-defender-prompt-injection-edge`](https://huggingface.co/patronus-studio/wolf-defender-prompt-injection-edge)（`60.8 MB` 量化权重，Linux 容器纯 CPU 约 20ms），在消息、外部文档与 MCP 返回进入 Agent 前拦截中英文直接/间接提示注入，并支持请求级可逆 PII 脱敏还原。
 - **实用四档分级防护与飞书 / 企微审批卡片**
   - 常规操作无感放行；读私钥/`.env`/凭据外传等红线毫秒级硬拦；局部敏感删除由本人对话内一键确认不打扰上级；仅删库/停机等不可逆高危进入 Web/飞书/企微审批，附带任务背景、5 分钟自动过期、不阻塞会话、随时撤回与部门 24h 同类免审。
 - **可选低时延语音与硬件插件**
@@ -119,9 +119,15 @@ docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d --buil
 - `admin`（`ORG_ADMIN`）：管理实例池、部门预算、高危审批队列、护栏策略与双部门工作区
 - `fin_alice`（`MEMBER`，财务部）/ `rnd_bob`（`MEMBER`，研发部）：锁定访问各自部门专属隔离实例
 
-### 本地 ONNX 安全护栏（`joey-zhou/shield-onnx-bi`）
+### 本地 ONNX 安全护栏（Apache-2.0，零显存纯 CPU）
 
-将公开 Apache-2.0 INT8 权重（`model_int8.onnx` 与 `tokenizer.json`）挂载至 `./models/shield-onnx-bi/` 并开启 `ONNX_GUARD_ENABLED=true`（或 `ONNX_GUARD_AUTO_DOWNLOAD=true`），即可启用进程内纯 CPU `<15ms` 提示注入检测。
+在 `.env` 中设置 `ONNX_GUARD_ENABLED=true` 与 `ONNX_GUARD_AUTO_DOWNLOAD=true`（或预先将权重挂载至 `./models/wolf-defender-edge/`），即可启用默认 Apache-2.0 多语种模型 [`patronus-studio/wolf-defender-prompt-injection-edge`](https://huggingface.co/patronus-studio/wolf-defender-prompt-injection-edge)（`60.8 MB` x86 量化权重）执行进程内纯 CPU 提示注入检测；也支持通过 `ONNX_GUARD_MODEL_REPO` / `ONNX_GUARD_MODEL_FILE` 热替换任意兼容的 HuggingFace ONNX 分类模型。
+
+挂载权重后可执行本地真权重纯 CPU 延迟与中英文对抗基准测试：
+
+```bash
+./mvnw -B test -Dtest.excludedGroups=none -Dgroups=onnx-models
+```
 
 ### 本地开发环境要求
 
@@ -136,7 +142,7 @@ docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d --buil
 
 - [x] **M0 — 仓库骨架与架构规范**：Maven / Spring Boot 4.2 工程骨架、Vue 3.5 控制台骨架、Docker Compose 模板与架构文档。
 - [x] **M1 — 控制面核心与隔离实例池**：多租户 RBAC、隔离 Hermes v1.0 适配器、统一 OpenAI/Anthropic 流式代理与 Redis Lua 硬预算熔断、审计日志落库。
-- [x] **M2 — 安全护栏、企业 IM 审批与语音插件**：前置高危规则、请求级可逆 PII 脱敏还原、进程内 ONNX 护栏（`joey-zhou/shield-onnx-bi`）、飞书/企业微信交互式审批卡片、审批队列管理台及可选语音/ESP32-S3 与 OpenClaw 适配插件。
+- [x] **M2 — 安全护栏、企业 IM 审批与语音插件**：前置高危规则、请求级可逆 PII 脱敏还原、进程内 ONNX 护栏（纯 Java BPE/Unigram/WordPiece 分词器 + Apache-2.0 `wolf-defender-prompt-injection-edge`）、飞书/企业微信交互式审批卡片、审批队列管理台及可选语音/ESP32-S3 与 OpenClaw 适配插件。
 - [ ] **M3 — 企业高阶扩展**：OIDC/SAML/LDAP 目录同步、企业私有 MCP 注册表治理、Kubernetes 运行时驱动与高可用部署文档。
 
 ---

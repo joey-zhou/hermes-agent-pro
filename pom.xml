@@ -13,7 +13,7 @@
 
     <groupId>io.github.joeyzhou</groupId>
     <artifactId>hermes-agent-pro</artifactId>
-    <version>0.1.1</version>
+    <version>0.1.2</version>
     <packaging>jar</packaging>
 
     <name>hermes-agent-pro</name>
@@ -35,6 +35,7 @@
         <sa-token.version>1.46.0</sa-token.version>
         <mybatis-plus.version>3.5.18</mybatis-plus.version>
         <onnxruntime.version>1.23.2</onnxruntime.version>
+        <test.excludedGroups>onnx-models</test.excludedGroups>
     </properties>
 
     <dependencyManagement>
@@ -117,6 +118,13 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludedGroups>${test.excludedGroups}</excludedGroups>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

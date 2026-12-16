@@ -13,32 +13,44 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 本地零显存 ONNX 安全护栏实现（默认对接 Apache-2.0 仓库 joey-zhou/shield-onnx-bi）。
- * 按顺序执行隐藏 Unicode 剥离、高危规则前置拦截与可选进程内 ONNX INT8 风险评分；异常时按 Fail-Closed 兜底。
+ * 本地零显存 ONNX 安全护栏实现（默认对接 Apache-2.0 仓库 patronus-studio/wolf-defender-prompt-injection-edge）。
+ * 按顺序执行隐藏 Unicode 剥离、高危规则前置拦截与可选进程内 ONNX INT8/INT4 风险评分；异常时按 Fail-Closed 兜底。
  */
 @Component
 public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
 
     private static final Logger log = LoggerFactory.getLogger(ShieldOnnxPromptGuard.class);
+    private static final String DEFAULT_MODEL_REPO = "patronus-studio/wolf-defender-prompt-injection-edge";
     private static final String MODEL_LICENSE = "Apache-2.0";
+    private static final Pattern RISK_LABEL_PATTERN = Pattern.compile(
+            "(INJECTION|JAILBREAK|UNSAFE|MALICIOUS|ATTACK|RISK|PROMPT_INJECTION|LABEL_1)",
+            Pattern.CASE_INSENSITIVE
+    );
 
     private final HermesProperties properties;
     private final HighRiskRuleEngine ruleEngine;
     private final ObjectMapper objectMapper;
 
     private volatile OrtSession ortSession;
-    private volatile WordPieceJsonTokenizer tokenizer;
+    private volatile HuggingFaceJsonTokenizer tokenizer;
+    private volatile int[] riskClassIndices = new int[]{1};
     private volatile String loadedModelKey;
     private final Object loadLock = new Object();
 
@@ -94,7 +106,7 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
             );
         }
 
-        // 3. 本地 ONNX 推理层（开启时加载 ./models/shield-onnx-bi，缺失或异常按 Fail-Closed 兜底）。
+        // 3. 本地 ONNX 推理层（开启时加载本地挂载权重，缺失或异常按 Fail-Closed 兜底）。
         if (status.enabled()) {
             if (!status.readyForInference() && properties.getGuard().isAutoDownload()) {
                 tryAutoDownloadWeights(status);
@@ -136,7 +148,7 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
                 GuardVerdict verdict = decideByScore(riskScore, mode, status.blockThreshold(), status.approvalThreshold());
                 String reason = verdict == GuardVerdict.ALLOW
                         ? "ONNX 护栏放行"
-                        : String.format("Shield-ONNX 检测到提示注入风险（分值 %.2f）", riskScore);
+                        : String.format(Locale.ROOT, "Shield-ONNX 检测到提示注入风险（分值 %.2f）", riskScore);
                 return new GuardDecision(verdict, riskScore, reason, "shield-onnx-int8", elapsedMs(startNs), stripped);
             } catch (Exception ex) {
                 log.warn("Shield-ONNX inference error, applying Fail-Closed fallback", ex);
@@ -166,7 +178,7 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
     public ShieldModelStatus modelStatus() {
         HermesProperties.Guard cfg = properties.getGuard();
         String repoId = cfg.getModelRepo() == null || cfg.getModelRepo().isBlank()
-                ? "joey-zhou/shield-onnx-bi" : cfg.getModelRepo().trim();
+                ? DEFAULT_MODEL_REPO : cfg.getModelRepo().trim();
         Path mountDir = Path.of(cfg.getModelDir()).toAbsolutePath().normalize();
         Path modelPath = mountDir.resolve(cfg.getModelFile()).normalize();
         Path tokenizerPath = mountDir.resolve(cfg.getTokenizerFile()).normalize();
@@ -208,7 +220,7 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
 
     private double runOnnxInference(String text) throws OrtException, IOException {
         ensureSessionLoaded();
-        WordPieceJsonTokenizer.EncodedInput enc = tokenizer.encode(text, properties.getGuard().getMaxSeqLength());
+        HuggingFaceJsonTokenizer.EncodedInput enc = tokenizer.encode(text, properties.getGuard().getMaxSeqLength());
         OrtEnvironment env = OrtEnvironment.getEnvironment();
         Set<String> expectedInputs = ortSession.getInputNames();
         Map<String, OnnxTensor> tensors = new HashMap<>();
@@ -224,7 +236,7 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
             }
             try (OrtSession.Result result = ortSession.run(tensors)) {
                 Object raw = result.get(0).getValue();
-                return extractRiskProbability(raw);
+                return extractRiskProbability(raw, riskClassIndices);
             }
         } finally {
             for (OnnxTensor tensor : tensors.values()) {
@@ -249,13 +261,50 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
             closeSessionQuietly();
             OrtEnvironment env = OrtEnvironment.getEnvironment();
             try (OrtSession.SessionOptions opts = new OrtSession.SessionOptions()) {
-                opts.setIntraOpNumThreads(Math.min(4, Runtime.getRuntime().availableProcessors()));
+                opts.setIntraOpNumThreads(Math.min(6, Math.max(1, Runtime.getRuntime().availableProcessors())));
+                opts.setInterOpNumThreads(1);
                 opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
                 this.ortSession = env.createSession(modelPath.toString(), opts);
             }
-            this.tokenizer = WordPieceJsonTokenizer.load(tokenizerPath, objectMapper);
+            this.tokenizer = HuggingFaceJsonTokenizer.load(tokenizerPath, objectMapper);
+            this.riskClassIndices = resolveRiskClassIndices(mountDir, modelPath, objectMapper);
             this.loadedModelKey = key;
+            log.info("Loaded Shield-ONNX model={} tokenizerType={} inputs={} riskIndices={}",
+                    modelPath.getFileName(), tokenizer.modelType(), ortSession.getInputNames(), riskClassIndices);
         }
+    }
+
+    static int[] resolveRiskClassIndices(Path mountDir, Path modelPath, ObjectMapper mapper) {
+        Path configPath = mountDir.resolve("config.json");
+        if (!Files.isRegularFile(configPath) && modelPath.getParent() != null) {
+            configPath = modelPath.getParent().resolve("config.json");
+        }
+        if (!Files.isRegularFile(configPath)) {
+            return new int[]{1};
+        }
+        try {
+            JsonNode id2label = mapper.readTree(configPath.toFile()).path("id2label");
+            if (!id2label.isObject()) {
+                return new int[]{1};
+            }
+            List<Integer> matched = new ArrayList<>();
+            id2label.properties().forEach(entry -> {
+                String label = entry.getValue().asString("");
+                if (RISK_LABEL_PATTERN.matcher(label).find()) {
+                    try {
+                        matched.add(Integer.parseInt(entry.getKey()));
+                    } catch (NumberFormatException ignored) {
+                        // ignore non-numeric keys
+                    }
+                }
+            });
+            if (!matched.isEmpty()) {
+                return matched.stream().mapToInt(Integer::intValue).toArray();
+            }
+        } catch (Exception ex) {
+            log.debug("Failed to parse id2label from {}, falling back to index 1: {}", configPath, ex.getMessage());
+        }
+        return new int[]{1};
     }
 
     private void tryAutoDownloadWeights(ShieldModelStatus status) {
@@ -264,10 +313,11 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
             Files.createDirectories(mountDir);
             HttpClient client = HttpClient.newBuilder()
                     .followRedirects(HttpClient.Redirect.NORMAL)
-                    .connectTimeout(Duration.ofSeconds(10))
+                    .connectTimeout(Duration.ofSeconds(15))
                     .build();
-            downloadIfMissing(client, status.repoId(), status.modelFile(), mountDir.resolve(status.modelFile()));
+            downloadIfMissing(client, status.repoId(), "config.json", mountDir.resolve("config.json"));
             downloadIfMissing(client, status.repoId(), status.tokenizerFile(), mountDir.resolve(status.tokenizerFile()));
+            downloadIfMissing(client, status.repoId(), status.modelFile(), mountDir.resolve(status.modelFile()));
         } catch (Exception ex) {
             log.warn("Auto-download for {} failed: {}", status.repoId(), ex.getMessage());
         }
@@ -278,18 +328,34 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
         if (Files.isRegularFile(target)) {
             return;
         }
+        if (target.getParent() != null) {
+            Files.createDirectories(target.getParent());
+        }
+        Path tmpFile = target.resolveSibling(target.getFileName() + ".part");
         String url = "https://huggingface.co/" + repoId + "/resolve/main/" + filename;
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(60))
+                .timeout(Duration.ofSeconds(300))
+                .header("User-Agent", "hermes-agent-pro")
                 .GET()
                 .build();
-        HttpResponse<Path> resp = client.send(req, HttpResponse.BodyHandlers.ofFile(target));
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            Files.deleteIfExists(target);
+        try {
+            HttpResponse<Path> resp = client.send(req, HttpResponse.BodyHandlers.ofFile(tmpFile));
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                Files.move(tmpFile, target, StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                Files.deleteIfExists(tmpFile);
+            }
+        } catch (IOException | InterruptedException ex) {
+            Files.deleteIfExists(tmpFile);
+            throw ex;
         }
     }
 
     static double extractRiskProbability(Object rawOutput) {
+        return extractRiskProbability(rawOutput, new int[]{1});
+    }
+
+    static double extractRiskProbability(Object rawOutput, int[] riskIndices) {
         float[] logits;
         if (rawOutput instanceof float[][] batch && batch.length > 0) {
             logits = batch[0];
@@ -298,14 +364,32 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
         } else {
             return 0.0;
         }
+        if (logits.length == 0) {
+            return 0.0;
+        }
         if (logits.length == 1) {
             return 1.0 / (1.0 + Math.exp(-logits[0]));
         }
-        // 二分类输出默认索引 1 为高风险类别，使用数值稳定 softmax 计算概率。
-        double max = Math.max(logits[0], logits[1]);
-        double expSafe = Math.exp(logits[0] - max);
-        double expRisk = Math.exp(logits[1] - max);
-        return expRisk / (expSafe + expRisk);
+        // 使用数值稳定 softmax 计算全类别概率，并汇总 config.json 声明的风险类别概率。
+        double max = logits[0];
+        for (int i = 1; i < logits.length; i++) {
+            if (logits[i] > max) {
+                max = logits[i];
+            }
+        }
+        double sumExp = 0.0;
+        double[] exps = new double[logits.length];
+        for (int i = 0; i < logits.length; i++) {
+            exps[i] = Math.exp(logits[i] - max);
+            sumExp += exps[i];
+        }
+        double riskProb = 0.0;
+        for (int idx : riskIndices) {
+            if (idx >= 0 && idx < logits.length) {
+                riskProb += exps[idx] / sumExp;
+            }
+        }
+        return Math.min(1.0, Math.max(0.0, riskProb));
     }
 
     private static GuardVerdict resolveRuleVerdict(HighRiskRuleEngine.RiskTier tier, GuardMode mode) {
@@ -323,7 +407,7 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
         };
     }
 
-    private static GuardVerdict decideByScore(
+    static GuardVerdict decideByScore(
             double score,
             GuardMode mode,
             double blockThreshold,
@@ -335,7 +419,8 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
         if (mode == GuardMode.AUDIT_ONLY) {
             return GuardVerdict.AUDIT_FLAGGED;
         }
-        if (score >= blockThreshold && mode == GuardMode.BLOCK) {
+        // 高置信度提示注入属于红线攻击，即使在默认 REQUIRE_APPROVAL 模式下也直接硬拦，不打扰主管审批。
+        if (score >= blockThreshold || mode == GuardMode.BLOCK) {
             return GuardVerdict.BLOCK;
         }
         return GuardVerdict.REQUIRE_APPROVAL;
@@ -363,7 +448,7 @@ public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
             return GuardMode.REQUIRE_APPROVAL;
         }
         try {
-            return GuardMode.valueOf(raw.trim().toUpperCase());
+            return GuardMode.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
             return GuardMode.REQUIRE_APPROVAL;
         }

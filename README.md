@@ -34,7 +34,7 @@ When engineering teams or enterprises attempt to roll out Hermes across departme
 | :--- | :--- | :--- |
 | **Tenancy & Memory Isolation** | Single-user backend or manual static `~/.hermes/profiles/` | Unified **Admin / Builder / Member** RBAC with container/profile-level isolated memory, workspace, and encrypted credentials |
 | **Budget & Cost Control** | Per-provider API keys with no departmental hard cap | Real-time **multi-provider token & cost ledger** with per-department/per-user daily & monthly hard circuit breakers |
-| **Security & Tool Approval** | Autonomous shell, file, and MCP execution | **Zero-GPU local ONNX prompt-injection & reversible PII guard (`<15ms` CPU)** + **four-tier execution governance** (redline hard-block, inline self-confirm, contextual manager approval with 5-min expiry & 24h exemption) |
+| **Security & Tool Approval** | Autonomous shell, file, and MCP execution | **Zero-GPU local ONNX prompt-injection & reversible PII guard (Apache-2.0, ~61 MB CPU)** + **four-tier execution governance** (redline hard-block, inline self-confirm, contextual manager approval with 5-min expiry & 24h exemption) |
 | **Enterprise Channels & Legacy Stack** | Personal chat bots (`hermes gateway setup`) | Native **WeCom / Feishu / DingTalk** org-synced approval cards, centralized audit trail, and **Java 25 / Spring Boot 4.2** integration |
 | **Voice & Hardware Bridge** *(Plugin)* | Text/desktop first | Optional low-latency **WebRTC / ESP32-S3 voice & speaker-verification gate** for hands-free agent control |
 
@@ -89,7 +89,7 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for isolation boundaries, pro
   - Unified OpenAI/Anthropic-compatible proxy intercepting runtime model traffic to attribute token usage and cost (USD/CNY) by tenant, department, user, and skill.
   - Automatic soft warnings and hard cutoffs to prevent runaway background agent loops.
 - **Zero-GPU Local ONNX Safety Valve**
-  - Optional in-JVM ONNX Runtime (`<120MB` INT8 model, `<15ms` on CPU) inspecting incoming messages, fetched documents, and MCP tool payloads for indirect prompt injection and sensitive PII before execution.
+  - In-JVM ONNX Runtime with a pure-Java HuggingFace `tokenizer.json` engine (BPE / Unigram / WordPiece) and dynamic `config.json` `id2label` mapping. Defaults to the Apache-2.0 multilingual [`patronus-studio/wolf-defender-prompt-injection-edge`](https://huggingface.co/patronus-studio/wolf-defender-prompt-injection-edge) (`60.8 MB` quantized ONNX, ~20ms pure-CPU in Linux container) to catch direct and indirect prompt injections before execution, alongside request-scoped reversible PII redaction.
 - **Tiered Safety & Interactive IM Approval Gates**
   - Practical four-tier execution guard: routine prompts pass automatically, credential/exfiltration redlines hard-block in milliseconds, local sensitive actions ask only the operator inline (`SELF_CONFIRM`), and only irreversible org-critical actions route to manager Web/Feishu/WeCom approval with full task context, 5-minute auto-expiry, non-blocking chat, requester cancel, and optional 24h departmental exemption.
 - **Optional Voice & Hardware Bridge Plugin**
@@ -121,9 +121,15 @@ Open `http://127.0.0.1:8080` (or the port set in `HERMES_PRO_PORT`). Built-in de
 - `admin` (`ORG_ADMIN`) — manage profiles, budgets, approvals, guard policies, and dual-chamber workspace
 - `fin_alice` (`MEMBER`, Finance) / `rnd_bob` (`MEMBER`, R&D) — locked to isolated department profiles
 
-### Local ONNX Safety Guard (`joey-zhou/shield-onnx-bi`)
+### Local ONNX Safety Guard (Apache-2.0, Zero-GPU)
 
-Mount Apache-2.0 INT8 weights (`model_int8.onnx` and `tokenizer.json`) from [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi) into `./models/shield-onnx-bi/` and set `ONNX_GUARD_ENABLED=true` (or enable `ONNX_GUARD_AUTO_DOWNLOAD=true`) for pure-CPU `<15ms` in-JVM prompt-injection scoring.
+Set `ONNX_GUARD_ENABLED=true` and `ONNX_GUARD_AUTO_DOWNLOAD=true` in `.env` (or pre-mount weights into `./models/wolf-defender-edge/`) to run in-JVM pure-CPU prompt-injection detection with [`patronus-studio/wolf-defender-prompt-injection-edge`](https://huggingface.co/patronus-studio/wolf-defender-prompt-injection-edge) (`60.8 MB` x86 quantized ONNX, Apache-2.0). Any compatible HuggingFace ONNX sequence-classification repository (BPE, Unigram, or WordPiece) can be swapped in via `ONNX_GUARD_MODEL_REPO` / `ONNX_GUARD_MODEL_FILE`.
+
+To run the local real-weight pure-CPU latency & bilingual detection benchmark after mounting weights:
+
+```bash
+./mvnw -B test -Dtest.excludedGroups=none -Dgroups=onnx-models
+```
 
 ### Local Development Requirements
 
@@ -138,7 +144,7 @@ Mount Apache-2.0 INT8 weights (`model_int8.onnx` and `tokenizer.json`) from [`jo
 
 - [x] **M0 — Repository Scaffold & Architecture**: Maven/Spring Boot 4.2 skeleton, Vue 3.5 console scaffold, Docker Compose topology, and architecture spec.
 - [x] **M1 — Control Plane Core & Profile Isolation**: Multi-tenant RBAC, isolated Hermes v1.0 runtime adapter, centralized OpenAI/Anthropic streaming proxy with Redis Lua hard budget limits, and immutable audit logs.
-- [x] **M2 — Safety Guard, IM Approvals & Voice Bridge**: High-risk rules, reversible request-scoped PII redaction, in-JVM ONNX Runtime guard (`joey-zhou/shield-onnx-bi`), Feishu/WeCom interactive approval cards, approval queue UI, and optional ESP32-S3/WebRTC voice & OpenClaw adapter plugin.
+- [x] **M2 — Safety Guard, IM Approvals & Voice Bridge**: High-risk rules, reversible request-scoped PII redaction, in-JVM ONNX Runtime guard (pure-Java BPE/Unigram/WordPiece tokenizer + Apache-2.0 `wolf-defender-prompt-injection-edge`), Feishu/WeCom interactive approval cards, approval queue UI, and optional ESP32-S3/WebRTC voice & OpenClaw adapter plugin.
 - [ ] **M3 — Enterprise Extensions**: OIDC/SAML/LDAP directory sync, custom enterprise MCP registry governance, Kubernetes runtime driver, and high-availability deployment guides.
 
 ---
