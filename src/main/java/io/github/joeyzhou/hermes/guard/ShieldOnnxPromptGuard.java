@@ -30,14 +30,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 本地零显存 ONNX 安全护栏实现（默认对接 Apache-2.0 仓库 patronus-studio/wolf-defender-prompt-injection-edge）。
+ * 本地零显存 ONNX 安全护栏实现（默认对接 Apache-2.0 双语护栏仓库 joey-zhou/shield-onnx-bi）。
  * 按顺序执行隐藏 Unicode 剥离、高危规则前置拦截与可选进程内 ONNX INT8/INT4 风险评分；异常时按 Fail-Closed 兜底。
  */
 @Component
 public class ShieldOnnxPromptGuard implements OnnxPromptGuard {
 
     private static final Logger log = LoggerFactory.getLogger(ShieldOnnxPromptGuard.class);
-    private static final String DEFAULT_MODEL_REPO = "patronus-studio/wolf-defender-prompt-injection-edge";
+    private static final String DEFAULT_MODEL_REPO = "joey-zhou/shield-onnx-bi";
     private static final String MODEL_LICENSE = "Apache-2.0";
     private static final Pattern RISK_LABEL_PATTERN = Pattern.compile(
             "(INJECTION|JAILBREAK|UNSAFE|MALICIOUS|ATTACK|RISK|PROMPT_INJECTION|LABEL_1)",
