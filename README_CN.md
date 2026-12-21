@@ -95,9 +95,9 @@ flowchart LR
 
 ---
 
-## 快速开始（Docker Compose）
+## 快速开始（Docker Compose — 30 秒免编译启动）
 
-所有前后端依赖均来自公开 Maven Central 与 npm 仓库，单仓自包含、`git clone` 后可直接构建并启动完整多租户控制面。
+控制面已发布公开预构建镜像 `ghcr.io/joey-zhou/hermes-agent-pro:latest`，默认直接拉取秒级启动，无需本地编译 Java / Node；如需从源码构建（100% 公开 Maven Central 与 npm 依赖），追加 `--build` 即可。
 
 ```bash
 # 1. 克隆仓库
@@ -108,11 +108,13 @@ cd hermes-agent-pro
 cp .env.example .env
 # 按需配置上游模型 Key、飞书/企业微信 Webhook 及可选 ONNX/语音开关
 
-# 3. 构建并一键启动控制面与 Finance / R&D 隔离实例（默认零密钥内置沙盒）
-docker compose up -d --build
+# 3. 免编译一键启动控制面与 Finance / R&D 隔离实例（默认零密钥内置沙盒）
+docker compose up -d
 
-# 或切换为真实上游 NousResearch/hermes-agent:v1.0.0 容器镜像（按部门独立命名卷）
-docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d --build
+# 或切换为真实上游 NousResearch/hermes-agent:v1.0.8 容器镜像（按部门独立命名卷）
+docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
+
+# 如需本地源码编译，在上述命令末尾追加 --build 即可
 ```
 
 启动后访问 `http://127.0.0.1:8080`（或 `.env` 中 `HERMES_PRO_PORT` 指定端口）。默认演示账号（密码 `Demo@2026`）：

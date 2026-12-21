@@ -97,9 +97,9 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for isolation boundaries, pro
 
 ---
 
-## Quick Start (Docker Compose)
+## Quick Start (Docker Compose — 30s Zero-Build)
 
-All backend and frontend dependencies are resolved directly from public Maven Central and npmjs registries—100% self-contained and runnable straight after `git clone`.
+Pre-built images are published on GHCR (`ghcr.io/joey-zhou/hermes-agent-pro:latest`)—start in seconds without compiling Java or Node locally, or pass `--build` to compile from source (100% public Maven Central & npmjs dependencies).
 
 ```bash
 # 1. Clone the repository
@@ -110,11 +110,13 @@ cd hermes-agent-pro
 cp .env.example .env
 # Edit .env as needed (upstream LLM keys, Feishu/WeCom webhooks, or optional ONNX/Voice toggles)
 
-# 3. Build and start the full control plane + isolated Finance & R&D runtimes (zero-key local sandbox)
-docker compose up -d --build
+# 3. Instant start via pre-built GHCR image (zero-key local Finance & R&D sandbox)
+docker compose up -d
 
-# Or run with real upstream NousResearch/hermes-agent:v1.0.0 runtime containers (per-dept named volumes)
-docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d --build
+# Or run with real upstream NousResearch/hermes-agent:v1.0.8 runtime containers (per-dept named volumes)
+docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
+
+# Prefer building from local source? Append --build to either command above
 ```
 
 Open `http://127.0.0.1:8080` (or the port set in `HERMES_PRO_PORT`). Built-in demo accounts (default password `Demo@2026`):

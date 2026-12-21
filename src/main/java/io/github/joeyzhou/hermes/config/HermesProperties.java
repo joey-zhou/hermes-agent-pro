@@ -85,7 +85,7 @@ public class HermesProperties {
     public static class Runtime {
         private String mode = "PROCESS_PROFILE";
         private String profileRootDir = "./data/profiles";
-        private String dockerImage = "nousresearch/hermes-agent:v1.0.0";
+        private String dockerImage = "nousresearch/hermes-agent:v1.0.8";
         private String dockerNetwork = "hermes-net";
         private String controlPlaneProxyUrl = "http://hermes-agent-pro:8080/proxy/v1";
         private int maxProfiles = 20;

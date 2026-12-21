@@ -54,7 +54,7 @@ hermes:
   runtime:
     mode: ${HERMES_RUNTIME_MODE:PROCESS_PROFILE}
     profile-root-dir: ${HERMES_PROFILE_ROOT_DIR:./data/profiles}
-    docker-image: ${HERMES_RUNTIME_IMAGE:nousresearch/hermes-agent:v1.0.0}
+    docker-image: ${HERMES_RUNTIME_IMAGE:nousresearch/hermes-agent:v1.0.8}
     docker-network: ${HERMES_DOCKER_NETWORK:hermes-net}
     control-plane-proxy-url: ${HERMES_CONTROL_PLANE_PROXY_URL:http://hermes-agent-pro:8080/proxy/v1}
     max-profiles: ${HERMES_POOL_MAX_PROFILES:20}

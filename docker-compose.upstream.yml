@@ -1,11 +1,13 @@
 # Overlay Compose file to replace the built-in lightweight sandboxes with real
-# upstream NousResearch/hermes-agent v1.0.0 runtime containers while keeping
+# upstream NousResearch/hermes-agent v1.0.8 runtime containers while keeping
 # zero raw upstream API keys inside agent containers.
 #
 # Uses per-department native named Docker volumes so AF_UNIX control sockets
 # (gateway.sock) and SQLite WAL (state.db) work cleanly on Windows, macOS, and Linux.
 #
-# Usage:
+# Usage (instant zero-build via GHCR pre-built image):
+#   docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
+# Or build locally from source:
 #   docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d --build
 
 services:
@@ -13,11 +15,11 @@ services:
     volumes: !override
       - hermes_finance_data:/app/data/profiles/acme/finance-core
       - hermes_rnd_data:/app/data/profiles/acme/rnd-core
-      - ./models:/app/models:ro
+      - ./models:/app/models
 
   hermes-finance:
     build: !reset null
-    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.0.0}
+    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.0.8}
     depends_on:
       hermes-agent-pro:
         condition: service_healthy
@@ -35,7 +37,7 @@ services:
 
   hermes-rnd:
     build: !reset null
-    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.0.0}
+    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.0.8}
     depends_on:
       hermes-agent-pro:
         condition: service_healthy

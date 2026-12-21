@@ -42,6 +42,7 @@ services:
       - hermes-net
 
   hermes-agent-pro:
+    image: ${HERMES_PRO_IMAGE:-ghcr.io/joey-zhou/hermes-agent-pro:latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -63,7 +64,7 @@ services:
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me-redis-pass}
       JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET:-change-me-to-a-32-byte-random-secret}
       HERMES_RUNTIME_MODE: ${HERMES_RUNTIME_MODE:-DOCKER_CONTAINER}
-      HERMES_RUNTIME_IMAGE: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.0.0}
+      HERMES_RUNTIME_IMAGE: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.0.8}
       HERMES_PROFILE_ROOT_DIR: /app/data/profiles
       HERMES_CONTROL_PLANE_PROXY_URL: http://hermes-agent-pro:8080/proxy/v1
       HERMES_FINANCE_ENDPOINT: http://hermes-finance:8642

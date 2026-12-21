@@ -5,6 +5,16 @@ All notable changes to `hermes-agent-pro` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-21
+
+### Added
+- **Default Apache-2.0 Bilingual Guardrail (`joey-zhou/shield-onnx-bi`)**: Switched the default zero-GPU in-JVM ONNX guard to the Apache-2.0 bilingual guardrail [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi) (`135.9 MB` INT8 ONNX, ~10.6–14.9 ms pure-CPU P50, 8K context, `1.28%` hard-benign DevOps FPR) with `ONNX_GUARD_MAX_SEQ_LENGTH=1024`.
+- **30-Second Zero-Build GHCR Quickstart**: Added `image: ${HERMES_PRO_IMAGE:-ghcr.io/joey-zhou/hermes-agent-pro:latest}` alongside `build:` in `docker-compose.yml` so users can start directly from pre-built public GHCR images (`docker compose up -d`) or append `--build` to compile from source.
+
+### Fixed
+- **Upstream `nousresearch/hermes-agent:v1.0.8` Compatibility**: Updated default upstream runtime image to `v1.0.8`, added POSIX shared-volume write permissions in `ProfilePoolManager` so non-root `uid 1000` Hermes containers cleanly sync bundled skills without `EACCES`, and switched `docker-compose.upstream.yml` `./models:/app/models` to read-write so in-container `ONNX_GUARD_AUTO_DOWNLOAD=true` succeeds.
+- **Canonical SPDX License Detection**: Replaced `LICENSE` with the verbatim standard Apache License 2.0 text so GitHub API detects `spdx_id: Apache-2.0`.
+
 ## [0.1.2] - 2026-12-16
 
 ### Added

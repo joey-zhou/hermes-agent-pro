@@ -16,11 +16,14 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -330,9 +333,14 @@ public class ProfilePoolManager {
     public void materializeProfileDirectory(ProfileEnvironmentSpec spec) {
         try {
             Path dir = spec.profileDir();
-            Files.createDirectories(dir.resolve("memories"));
-            Files.createDirectories(dir.resolve("workspace"));
-            Files.createDirectories(dir.resolve("skills"));
+            Path memoriesDir = Files.createDirectories(dir.resolve("memories"));
+            Path workspaceDir = Files.createDirectories(dir.resolve("workspace"));
+            Path skillsDir = Files.createDirectories(dir.resolve("skills"));
+            // 上游 Hermes v1.0.8 容器以非 root UID(1000) 同步内置技能与状态，开放共享卷目录写权限避免 EACCES。
+            ensureSharedWritable(dir);
+            ensureSharedWritable(memoriesDir);
+            ensureSharedWritable(workspaceDir);
+            ensureSharedWritable(skillsDir);
 
             StringBuilder envFile = new StringBuilder();
             for (Map.Entry<String, String> entry : spec.environment().entrySet()) {
@@ -346,6 +354,15 @@ public class ProfilePoolManager {
             Files.writeString(dir.resolve("config.yaml"), spec.configYaml(), StandardCharsets.UTF_8);
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to materialize isolated profile directory", ex);
+        }
+    }
+
+    private static void ensureSharedWritable(Path path) {
+        try {
+            Set<PosixFilePermission> perms = PosixFilePermissions.fromString("rwxrwxrwx");
+            Files.setPosixFilePermissions(path, perms);
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // Windows NTFS 或非 POSIX 挂载卷忽略权限调整
         }
     }
 
