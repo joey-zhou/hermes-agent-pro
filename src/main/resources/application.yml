@@ -54,7 +54,7 @@ hermes:
   runtime:
     mode: ${HERMES_RUNTIME_MODE:PROCESS_PROFILE}
     profile-root-dir: ${HERMES_PROFILE_ROOT_DIR:./data/profiles}
-    docker-image: ${HERMES_RUNTIME_IMAGE:nousresearch/hermes-agent:v1.0.8}
+    docker-image: ${HERMES_RUNTIME_IMAGE:nousresearch/hermes-agent:v1.1.0}
     docker-network: ${HERMES_DOCKER_NETWORK:hermes-net}
     control-plane-proxy-url: ${HERMES_CONTROL_PLANE_PROXY_URL:http://hermes-agent-pro:8080/proxy/v1}
     max-profiles: ${HERMES_POOL_MAX_PROFILES:20}
@@ -62,6 +62,8 @@ hermes:
     hermes-command: ${HERMES_CLI_COMMAND:}
     connect-timeout-ms: 5000
     read-timeout-ms: 120000
+    sse-max-retries: ${HERMES_SSE_MAX_RETRIES:2}
+    sse-retry-backoff-ms: ${HERMES_SSE_RETRY_BACKOFF_MS:200}
     default-finance-endpoint: ${HERMES_FINANCE_ENDPOINT:http://127.0.0.1:8701}
     default-rnd-endpoint: ${HERMES_RND_ENDPOINT:http://127.0.0.1:8702}
   proxy:

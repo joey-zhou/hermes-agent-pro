@@ -199,6 +199,35 @@ class ChannelAndGuardTest {
         );
         assertThat(downgraded.status()).isEqualTo("SELF_CONFIRM");
         assertThat(downgraded.approvalTicketId()).startsWith("cfm_");
+
+        // 5. v1.1.0 高费用工具（视频生成）强制单次审批（禁止 24h 免审）并受小时调用配额（3/小时）硬限制
+        WorkspaceChatService.WorkspaceChatResponse vid1 = chatService.chat(
+                bob, new WorkspaceChatService.WorkspaceChatRequest(2L, null, "gpt-4o", "帮我生成 15 秒发布视频")
+        );
+        assertThat(vid1.status()).isEqualTo("PENDING_APPROVAL");
+        ApprovalService.ReviewOutcome vidApproved = approvalService.reviewTicket(
+                admin, vid1.approvalTicketId(), true, "允许本次生成", true
+        );
+        assertThat(vidApproved.exemption24hGranted()).isFalse();
+
+        WorkspaceChatService.WorkspaceChatResponse vid2 = chatService.chat(
+                bob, new WorkspaceChatService.WorkspaceChatRequest(2L, null, "gpt-4o", "使用 FAL_KEY 生成第二支宣传视频")
+        );
+        assertThat(vid2.status()).isEqualTo("PENDING_APPROVAL");
+        WorkspaceChatService.WorkspaceChatResponse vid3 = chatService.chat(
+                bob, new WorkspaceChatService.WorkspaceChatRequest(2L, null, "gpt-4o", "再做一版分镜视频")
+        );
+        assertThat(vid3.status()).isEqualTo("PENDING_APPROVAL");
+
+        assertThatThrownBy(() -> chatService.chat(
+                bob, new WorkspaceChatService.WorkspaceChatRequest(2L, null, "gpt-4o", "继续生成第四支视频")
+        ))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException apiEx = (ApiException) ex;
+                    assertThat(apiEx.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                    assertThat(apiEx.getCode()).isEqualTo("HIGH_COST_QUOTA_EXCEEDED");
+                });
     }
 
     @Test

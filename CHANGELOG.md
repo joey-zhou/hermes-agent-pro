@@ -5,6 +5,18 @@ All notable changes to `hermes-agent-pro` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-24
+
+### Added
+- **Upstream `NousResearch/hermes-agent v1.1.0` Alignment**: Upgraded default runtime images in `docker-compose.yml`, `docker-compose.upstream.yml`, `.env.example`, and `application.yml` to `nousresearch/hermes-agent:v1.1.0`, bumped runtime protocol to `hermes-v1.1`, and added enterprise cost-guard defaults (`goals.max_turns: 40`, `display.prompt_suggestions: false`) to generated profile `config.yaml`.
+- **SSE Stream Reconnect Resilience (`HttpHermesRuntimeAdapter`)**: Added bounded exponential-backoff retry on transient stream drops and `502`/`503`/`504` gateway responses with standard `Last-Event-ID` forwarding, while preserving immediate non-retryable passthrough on `HTTP 429` budget cutoffs and client disconnects.
+- **`v1.1.0` High-Cost Tool Guard Policies (`HighRiskRuleEngine`, `ApprovalService`, `WorkspaceChatService`)**: Added `media.video_generation` (3/hr), `computer_use.multi_step` (10/hr), and `remote.multi_machine` (5/hr) policy templates requiring **single-use manager approval** (exemptions rejected) with sliding 1-hour departmental call quotas (`HTTP 429 HIGH_COST_QUOTA_EXCEEDED`), exposed via `GET /api/guard/status`.
+- **10-Second Zero-MySQL / Zero-Redis Trial Profile (`standalone-demo`)**: Added `application-standalone-demo.yml` (embedded H2 in MySQL mode with Flyway migrations and Redis auto-configuration excluded), `InMemoryBudgetCounterStore`, and `StandaloneDemoRuntimeAdapter` so `docker run -p 8080:8080 -e SPRING_PROFILES_ACTIVE=standalone-demo ghcr.io/joey-zhou/hermes-agent-pro:latest` boots directly into isolated Finance/R&D chat, four-tier guard interception, and live budget circuit breaking.
+
+### Changed
+- **H2 Runtime Packaging**: Changed `com.h2database:h2` scope from `test` to `runtime` in `pom.xml` to power the `standalone-demo` single-container profile without altering the default MySQL + Redis production profile.
+- **README & Badges**: Updated bilingual READMEs to `v0.2.0` / upstream `v1.1.0` and placed the 1-line `docker run` trial command first in Quick Start.
+
 ## [0.1.3] - 2026-12-21
 
 ### Added

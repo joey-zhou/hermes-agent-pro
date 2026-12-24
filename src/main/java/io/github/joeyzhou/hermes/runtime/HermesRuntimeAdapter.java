@@ -7,7 +7,7 @@ import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 与上游 NousResearch/hermes-agent v1.0 实例通信的松耦合协议适配器，不重写上游 Python 推理引擎。
+ * 与上游 NousResearch/hermes-agent v1.1 实例通信的松耦合协议适配器，不重写上游 Python 推理引擎。
  */
 public interface HermesRuntimeAdapter {
 

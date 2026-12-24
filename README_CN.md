@@ -12,7 +12,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1-6DB33F.svg)](https://spring.io/projects/spring-ai)
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D.svg)](https://vuejs.org/)
-[![Status](https://img.shields.io/badge/Status-v0.1.0%20就绪-10B981.svg)](#路线图)
+[![Status](https://img.shields.io/badge/Status-v0.2.0%20就绪-10B981.svg)](#路线图)
 
 <br />
 
@@ -26,15 +26,15 @@
 
 ## 为什么需要 `hermes-agent-pro`？
 
-[`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent)（v1.0.0 "Olympus"）提供了极具创造力的自进化个人智能体体验、持久记忆与多渠道网关。但其底层架构本质上围绕**单用户信任边界**设计。
+[`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent)（v1.1.0 "The Marquee Release"）提供了极具创造力的自进化个人智能体体验、视频导演/编辑、多机 SSH 控制、更快的多步 Computer-Use 与持久记忆。但其底层架构本质上围绕**单用户信任边界**设计。
 
 当研发团队或企业希望在共享服务器上将 Hermes 推广给多部门使用时，会立即遇到四大生产级治理断层：
 
-| 维度 | 上游 `hermes-agent` v1.0.0 | `hermes-agent-pro`（企业控制面） |
+| 维度 | 上游 `hermes-agent` v1.1.0 | `hermes-agent-pro`（企业控制面） |
 | :--- | :--- | :--- |
 | **多租户与记忆隔离** | 单用户后端或手工配置静态 `~/.hermes/profiles/` | 统一 **管理员 / 构建者 / 成员** 三层 RBAC，按租户与部门实现容器/Profile 级记忆、工作区与加密凭据强隔离 |
-| **预算与成本治理** | 仅配置模型 API Key，缺少部门级硬上限 | 实时**全渠道 Token 与费用账本**（支持人民币/美元），支持按部门/人员设置日、月预算硬熔断，杜绝后台循环烧爆账单 |
-| **安全防护与审批闸门** | 自主执行 Shell、文件与 MCP 工具 | **零 GPU 本地 ONNX 提示注入与可逆 PII 脱敏护栏（Apache-2.0，约 61 MB 纯 CPU）** + **四档实用分级治理**（红线硬拦、局部敏感本人确认、不可逆高危上下文审批与 5 分钟超时 / 24h 免审） |
+| **预算与成本治理** | 仅配置模型 API Key，缺少部门级硬上限（v1.1 默认调高 `goals.max_turns` 并开启下一句建议请求） | 实时**全渠道 Token 与费用账本**（支持人民币/美元），按部门/人员设置日、月预算硬熔断并默认收敛 v1.1 高消耗开关 |
+| **安全防护与审批闸门** | 自主执行 Shell、文件、视频生成、Computer-Use 与多机命令 | **零 GPU 本地 ONNX 提示注入与可逆 PII 脱敏护栏（Apache-2.0，`135.9 MB` INT8 纯 CPU）** + **四档实用分级治理**（红线硬拦、局部敏感本人确认、v1.1 高费用工具单次审批与小时限额、不可逆高危上下文审批） |
 | **国内企业 IM 与 Java 生态** | 偏向个人机器人接入（`hermes gateway setup`） | 原生适配**企业微信 / 飞书 / 钉钉**组织架构路由与审批卡片、全量审计日志，以及 **Java 25 / Spring Boot 4.2** 企业内网集成 |
 | **语音与硬件桥接** *(可选插件)* | 以桌面/文字交互为主 | 可选低时延 **WebRTC / ESP32-S3 语音入口与声纹安全门禁**，支持免提语音调度并拦截高危命令 |
 
@@ -62,8 +62,8 @@ flowchart LR
     end
 
     subgraph Upstream["隔离的上游运行实例"]
-        H1["Hermes v1.0 实例 A\n（财务部隔离区）"]
-        H2["Hermes v1.0 实例 B\n（研发部隔离区）"]
+        H1["Hermes v1.1 实例 A\n（财务部隔离区）"]
+        H2["Hermes v1.1 实例 B\n（研发部隔离区）"]
         H3["可选 OpenClaw 适配插件\n（语音/安全门禁桥接）"]
     end
 
@@ -89,13 +89,23 @@ flowchart LR
 - **纯 CPU 本地 ONNX 安全阀（零显存依赖）**
   - 进程内集成 ONNX Runtime 与纯 Java HuggingFace `tokenizer.json` 引擎（兼容 BPE / Unigram / WordPiece 与动态 `config.json` 标签解析），默认对接 Apache-2.0 中英双语护栏模型 [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi)（`135.9 MB` INT8 量化权重，JVM 纯 CPU 实测 P50 约 `10.6ms`，8K 长窗），在消息、外部文档、Shell 与 MCP 返回进入 Agent 前精准拦截提示注入与工具投毒（高危合法运维误杀 `1.28%`），并支持请求级可逆 PII 脱敏还原。
 - **实用四档分级防护与飞书 / 企微审批卡片**
-  - 常规操作无感放行；读私钥/`.env`/凭据外传等红线毫秒级硬拦；局部敏感删除由本人对话内一键确认不打扰上级；仅删库/停机等不可逆高危进入 Web/飞书/企微审批，附带任务背景、5 分钟自动过期、不阻塞会话、随时撤回与部门 24h 同类免审。
+  - 常规操作无感放行；读私钥/`.env`/凭据外传等红线毫秒级硬拦；局部敏感删除由本人对话内一键确认不打扰上级；删库/停机等不可逆高危进入 Web/飞书/企微审批并附带任务背景、5 分钟自动过期、不阻塞会话、随时撤回与部门 24h 同类免审；针对 `v1.1.0` 视频生成、多步 Computer-Use 与多机 SSH 控制等高费用工具，强制**单次审批（禁止 24h 免审）**并内置**滑动小时调用限额**。
 - **可选低时延语音与硬件插件**
   - 可插拔 WebRTC / ESP32-S3 语音接入网关，结合说话人声纹校验保护高危语音指令执行。
 
 ---
 
-## 快速开始（Docker Compose — 30 秒免编译启动）
+## 快速开始
+
+### 方式一：10 秒单容器零依赖体验（零 MySQL / 零 Redis）
+
+内置 H2 内存库与内存原子预算器，一条命令即可直接体验 Finance / R&D 双部门零串记忆、四档护栏拦截（含 `v1.1.0` 视频/Computer-Use 单次审批）与 `$0.01` 预算硬熔断：
+
+```bash
+docker run -p 8080:8080 -e SPRING_PROFILES_ACTIVE=standalone-demo ghcr.io/joey-zhou/hermes-agent-pro:latest
+```
+
+### 方式二：Docker Compose 全栈部署（MySQL 8.4 + Redis 7.4）
 
 控制面已发布公开预构建镜像 `ghcr.io/joey-zhou/hermes-agent-pro:latest`，默认直接拉取秒级启动，无需本地编译 Java / Node；如需从源码构建（100% 公开 Maven Central 与 npm 依赖），追加 `--build` 即可。
 
@@ -111,7 +121,7 @@ cp .env.example .env
 # 3. 免编译一键启动控制面与 Finance / R&D 隔离实例（默认零密钥内置沙盒）
 docker compose up -d
 
-# 或切换为真实上游 NousResearch/hermes-agent:v1.0.8 容器镜像（按部门独立命名卷）
+# 或切换为真实上游 NousResearch/hermes-agent:v1.1.0 容器镜像（按部门独立命名卷）
 docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
 
 # 如需本地源码编译，在上述命令末尾追加 --build 即可
@@ -145,6 +155,7 @@ docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
 - [x] **M0 — 仓库骨架与架构规范**：Maven / Spring Boot 4.2 工程骨架、Vue 3.5 控制台骨架、Docker Compose 模板与架构文档。
 - [x] **M1 — 控制面核心与隔离实例池**：多租户 RBAC、隔离 Hermes v1.0 适配器、统一 OpenAI/Anthropic 流式代理与 Redis Lua 硬预算熔断、审计日志落库。
 - [x] **M2 — 安全护栏、企业 IM 审批与语音插件**：前置高危规则、请求级可逆 PII 脱敏还原、进程内 ONNX 护栏（纯 Java BPE/Unigram/WordPiece 分词器 + Apache-2.0 `joey-zhou/shield-onnx-bi`）、飞书/企业微信交互式审批卡片、审批队列管理台及可选语音/ESP32-S3 与 OpenClaw 适配插件。
+- [x] **M2.5 / `v0.2.0` — 适配上游 `hermes-agent v1.1.0` 与 10 秒单容器试玩**：升级上游编排至 `v1.1.0`，增强 SSE 断线重连（`Last-Event-ID`），在四档护栏中新增 `v1.1.0` 高费用工具（视频生成、多步 Computer-Use、多机 SSH 控制）单次审批与小时调用限额模板，收敛 v1.1 高消耗默认配置（`goals.max_turns: 40`、`display.prompt_suggestions: false`），并新增零 MySQL/零 Redis 的 `standalone-demo` Profile。
 - [ ] **M3 — 企业高阶扩展**：OIDC/SAML/LDAP 目录同步、企业私有 MCP 注册表治理、Kubernetes 运行时驱动与高可用部署文档。
 
 ---

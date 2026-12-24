@@ -1,6 +1,7 @@
 package io.github.joeyzhou.hermes.ledger;
 
 import java.util.List;
+import org.springframework.context.annotation.Profile;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Component;
  * 基于 Redis Lua 的原子预算预占与差额结算，保证高并发下硬上限绝不击穿。
  */
 @Component
+@Profile("!standalone-demo")
 public class RedisBudgetCounterStore implements BudgetCounterStore {
 
     private static final String RESERVE_LUA = """

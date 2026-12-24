@@ -22,15 +22,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.ReentrantLock;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -47,7 +44,7 @@ class BudgetAndProxyTest {
     void concurrentVirtualThreadsNeverOverspendOneCentHardBudget() throws Exception {
         HermesProperties props = new HermesProperties();
         props.getProxy().setMinReserveUsd(new BigDecimal("0.002500"));
-        InMemoryCounterStore counterStore = new InMemoryCounterStore();
+        InMemoryBudgetCounterStore counterStore = new InMemoryBudgetCounterStore();
         ModelPricingCatalog pricing = new ModelPricingCatalog(props);
         BudgetService budgetService = new BudgetService(
                 null, null, counterStore, pricing,
@@ -166,7 +163,7 @@ class BudgetAndProxyTest {
             HmsVirtualKeyMapper vkMapper = mock(HmsVirtualKeyMapper.class);
             when(vkMapper.selectOne(any())).thenReturn(vk);
 
-            InMemoryCounterStore counterStore = new InMemoryCounterStore();
+            InMemoryBudgetCounterStore counterStore = new InMemoryBudgetCounterStore();
             BudgetService budgetService = new BudgetService(
                     vkMapper, null, counterStore, new ModelPricingCatalog(props),
                     crypto, new AuthContextService(), null, fixedClock
@@ -212,83 +209,6 @@ class BudgetAndProxyTest {
             assertThat(blockedOut.toString(StandardCharsets.UTF_8)).contains("BUDGET_EXCEEDED");
         } finally {
             upstream.stop(0);
-        }
-    }
-
-    private static final class InMemoryCounterStore implements BudgetCounterStore {
-
-        private final Map<String, Long> counters = new ConcurrentHashMap<>();
-        private final ReentrantLock lock = new ReentrantLock();
-
-        @Override
-        public ReservationResult tryReserve(
-                String dailyKey,
-                String monthlyKey,
-                long reserveMicroUsd,
-                long dailyLimitMicroUsd,
-                long monthlyLimitMicroUsd,
-                long dailyTtlSeconds,
-                long monthlyTtlSeconds
-        ) {
-            lock.lock();
-            try {
-                long dCur = counters.getOrDefault(dailyKey, 0L);
-                long mCur = counters.getOrDefault(monthlyKey, 0L);
-                if (dailyLimitMicroUsd >= 0 && (dCur >= dailyLimitMicroUsd || dCur + reserveMicroUsd > dailyLimitMicroUsd)) {
-                    return new ReservationResult(false, dCur, mCur, "DAILY");
-                }
-                if (monthlyLimitMicroUsd >= 0 && (mCur >= monthlyLimitMicroUsd || mCur + reserveMicroUsd > monthlyLimitMicroUsd)) {
-                    return new ReservationResult(false, dCur, mCur, "MONTHLY");
-                }
-                long dNext = dCur + reserveMicroUsd;
-                long mNext = mCur + reserveMicroUsd;
-                counters.put(dailyKey, dNext);
-                counters.put(monthlyKey, mNext);
-                return new ReservationResult(true, dNext, mNext, "NONE");
-            } finally {
-                lock.unlock();
-            }
-        }
-
-        @Override
-        public SpendSnapshot settle(
-                String dailyKey,
-                String monthlyKey,
-                long deltaMicroUsd,
-                long dailyTtlSeconds,
-                long monthlyTtlSeconds
-        ) {
-            lock.lock();
-            try {
-                long dNext = Math.max(0L, counters.getOrDefault(dailyKey, 0L) + deltaMicroUsd);
-                long mNext = Math.max(0L, counters.getOrDefault(monthlyKey, 0L) + deltaMicroUsd);
-                counters.put(dailyKey, dNext);
-                counters.put(monthlyKey, mNext);
-                return new SpendSnapshot(dNext, mNext);
-            } finally {
-                lock.unlock();
-            }
-        }
-
-        @Override
-        public SpendSnapshot currentSpend(String dailyKey, String monthlyKey) {
-            lock.lock();
-            try {
-                return new SpendSnapshot(counters.getOrDefault(dailyKey, 0L), counters.getOrDefault(monthlyKey, 0L));
-            } finally {
-                lock.unlock();
-            }
-        }
-
-        @Override
-        public void reset(String dailyKey, String monthlyKey) {
-            lock.lock();
-            try {
-                counters.remove(dailyKey);
-                counters.remove(monthlyKey);
-            } finally {
-                lock.unlock();
-            }
         }
     }
 }

@@ -85,7 +85,7 @@ public class HermesProperties {
     public static class Runtime {
         private String mode = "PROCESS_PROFILE";
         private String profileRootDir = "./data/profiles";
-        private String dockerImage = "nousresearch/hermes-agent:v1.0.8";
+        private String dockerImage = "nousresearch/hermes-agent:v1.1.0";
         private String dockerNetwork = "hermes-net";
         private String controlPlaneProxyUrl = "http://hermes-agent-pro:8080/proxy/v1";
         private int maxProfiles = 20;
@@ -93,6 +93,8 @@ public class HermesProperties {
         private String hermesCommand = "";
         private int connectTimeoutMs = 5000;
         private int readTimeoutMs = 120000;
+        private int sseMaxRetries = 2;
+        private long sseRetryBackoffMs = 200L;
         private String defaultFinanceEndpoint = "http://127.0.0.1:8701";
         private String defaultRndEndpoint = "http://127.0.0.1:8702";
 
@@ -174,6 +176,22 @@ public class HermesProperties {
 
         public void setReadTimeoutMs(int readTimeoutMs) {
             this.readTimeoutMs = readTimeoutMs;
+        }
+
+        public int getSseMaxRetries() {
+            return sseMaxRetries;
+        }
+
+        public void setSseMaxRetries(int sseMaxRetries) {
+            this.sseMaxRetries = sseMaxRetries;
+        }
+
+        public long getSseRetryBackoffMs() {
+            return sseRetryBackoffMs;
+        }
+
+        public void setSseRetryBackoffMs(long sseRetryBackoffMs) {
+            this.sseRetryBackoffMs = sseRetryBackoffMs;
         }
 
         public String getDefaultFinanceEndpoint() {

@@ -12,7 +12,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1-6DB33F.svg)](https://spring.io/projects/spring-ai)
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D.svg)](https://vuejs.org/)
-[![Status](https://img.shields.io/badge/Status-v0.1.0%20Ready-10B981.svg)](#roadmap)
+[![Status](https://img.shields.io/badge/Status-v0.2.0%20Ready-10B981.svg)](#roadmap)
 
 <br />
 
@@ -26,15 +26,15 @@
 
 ## Why `hermes-agent-pro`?
 
-[`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent) (v1.0.0 "Olympus") delivers a remarkable self-improving personal agent with persistent memory, desktop/web UI, and multi-channel gateways. However, Hermes is fundamentally engineered around a **single-operator trust boundary**.
+[`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent) (v1.1.0 "The Marquee Release") delivers a remarkable self-improving personal agent with video direction/editing, multi-machine control, faster multi-step Computer-Use, persistent memory, and multi-channel gateways. However, Hermes is fundamentally engineered around a **single-operator trust boundary**.
 
 When engineering teams or enterprises attempt to roll out Hermes across departments on shared infrastructure, they immediately hit four governance gaps:
 
-| Dimension | Upstream `hermes-agent` v1.0.0 | `hermes-agent-pro` (Control Plane) |
+| Dimension | Upstream `hermes-agent` v1.1.0 | `hermes-agent-pro` (Control Plane) |
 | :--- | :--- | :--- |
 | **Tenancy & Memory Isolation** | Single-user backend or manual static `~/.hermes/profiles/` | Unified **Admin / Builder / Member** RBAC with container/profile-level isolated memory, workspace, and encrypted credentials |
-| **Budget & Cost Control** | Per-provider API keys with no departmental hard cap | Real-time **multi-provider token & cost ledger** with per-department/per-user daily & monthly hard circuit breakers |
-| **Security & Tool Approval** | Autonomous shell, file, and MCP execution | **Zero-GPU local ONNX prompt-injection & reversible PII guard (Apache-2.0, ~61 MB CPU)** + **four-tier execution governance** (redline hard-block, inline self-confirm, contextual manager approval with 5-min expiry & 24h exemption) |
+| **Budget & Cost Control** | Per-provider API keys with no departmental hard cap (v1.1 defaults raise `goals.max_turns` and enable prompt suggestions) | Real-time **multi-provider token & cost ledger** with per-department/per-user daily & monthly hard circuit breakers plus safe v1.1 cost defaults |
+| **Security & Tool Approval** | Autonomous shell, file, video generation, Computer-Use, and multi-machine execution | **Zero-GPU local ONNX prompt-injection & reversible PII guard (Apache-2.0, `135.9 MB` INT8 CPU)** + **four-tier execution governance** (redline hard-block, inline self-confirm, single-use approval & hourly quotas for v1.1 high-cost tools, and contextual manager approval) |
 | **Enterprise Channels & Legacy Stack** | Personal chat bots (`hermes gateway setup`) | Native **WeCom / Feishu / DingTalk** org-synced approval cards, centralized audit trail, and **Java 25 / Spring Boot 4.2** integration |
 | **Voice & Hardware Bridge** *(Plugin)* | Text/desktop first | Optional low-latency **WebRTC / ESP32-S3 voice & speaker-verification gate** for hands-free agent control |
 
@@ -62,8 +62,8 @@ flowchart LR
     end
 
     subgraph Upstream["Isolated Upstream Runtimes"]
-        H1["Hermes v1.0 Profile A\n(Dept Finance)"]
-        H2["Hermes v1.0 Profile B\n(Dept R&D)"]
+        H1["Hermes v1.1 Profile A\n(Dept Finance)"]
+        H2["Hermes v1.1 Profile B\n(Dept R&D)"]
         H3["Optional OpenClaw Adapter\n(Voice/Guard Plugin)"]
     end
 
@@ -91,13 +91,23 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for isolation boundaries, pro
 - **Zero-GPU Local ONNX Safety Valve**
   - In-JVM ONNX Runtime with a pure-Java HuggingFace `tokenizer.json` engine (BPE / Unigram / WordPiece) and dynamic `config.json` `id2label` mapping. Defaults to the Apache-2.0 bilingual guardrail [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi) (`135.9 MB` INT8 ONNX, ~10.6ms P50 pure-CPU in JVM, 8K context) to catch direct/indirect prompt injections, MCP tool poisoning, and shell exfiltration with `1.28%` hard-benign DevOps FPR, alongside request-scoped reversible PII redaction.
 - **Tiered Safety & Interactive IM Approval Gates**
-  - Practical four-tier execution guard: routine prompts pass automatically, credential/exfiltration redlines hard-block in milliseconds, local sensitive actions ask only the operator inline (`SELF_CONFIRM`), and only irreversible org-critical actions route to manager Web/Feishu/WeCom approval with full task context, 5-minute auto-expiry, non-blocking chat, requester cancel, and optional 24h departmental exemption.
+  - Practical four-tier execution guard: routine prompts pass automatically, credential/exfiltration redlines hard-block in milliseconds, local sensitive actions ask only the operator inline (`SELF_CONFIRM`), irreversible org-critical actions route to manager Web/Feishu/WeCom approval with full task context, 5-minute auto-expiry, non-blocking chat, requester cancel, and optional 24h departmental exemption, while `v1.1.0` high-cost tools (video generation, multi-step Computer-Use, multi-machine SSH ops) enforce **single-use approval** (no 24h bypass) and **sliding hourly call quotas**.
 - **Optional Voice & Hardware Bridge Plugin**
   - Pluggable low-latency voice front-end (WebRTC & ESP32-S3 compatible protocol) with speaker-verification gating for sensitive voice-triggered agent actions.
 
 ---
 
-## Quick Start (Docker Compose — 30s Zero-Build)
+## Quick Start
+
+### Option 1: 10-Second Single-Container Trial (Zero MySQL, Zero Redis)
+
+Try Finance / R&D isolation, four-tier guard interception (including `v1.1.0` video/Computer-Use single-use approval), and `$0.01` budget circuit breaking with a single command using embedded H2 and an in-memory atomic budget counter:
+
+```bash
+docker run -p 8080:8080 -e SPRING_PROFILES_ACTIVE=standalone-demo ghcr.io/joey-zhou/hermes-agent-pro:latest
+```
+
+### Option 2: Full Stack via Docker Compose (MySQL 8.4 + Redis 7.4)
 
 Pre-built images are published on GHCR (`ghcr.io/joey-zhou/hermes-agent-pro:latest`)—start in seconds without compiling Java or Node locally, or pass `--build` to compile from source (100% public Maven Central & npmjs dependencies).
 
@@ -113,7 +123,7 @@ cp .env.example .env
 # 3. Instant start via pre-built GHCR image (zero-key local Finance & R&D sandbox)
 docker compose up -d
 
-# Or run with real upstream NousResearch/hermes-agent:v1.0.8 runtime containers (per-dept named volumes)
+# Or run with real upstream NousResearch/hermes-agent:v1.1.0 runtime containers (per-dept named volumes)
 docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
 
 # Prefer building from local source? Append --build to either command above
@@ -147,6 +157,7 @@ To run the local real-weight pure-CPU latency & bilingual detection benchmark af
 - [x] **M0 — Repository Scaffold & Architecture**: Maven/Spring Boot 4.2 skeleton, Vue 3.5 console scaffold, Docker Compose topology, and architecture spec.
 - [x] **M1 — Control Plane Core & Profile Isolation**: Multi-tenant RBAC, isolated Hermes v1.0 runtime adapter, centralized OpenAI/Anthropic streaming proxy with Redis Lua hard budget limits, and immutable audit logs.
 - [x] **M2 — Safety Guard, IM Approvals & Voice Bridge**: High-risk rules, reversible request-scoped PII redaction, in-JVM ONNX Runtime guard (pure-Java BPE/Unigram/WordPiece tokenizer + Apache-2.0 `joey-zhou/shield-onnx-bi`), Feishu/WeCom interactive approval cards, approval queue UI, and optional ESP32-S3/WebRTC voice & OpenClaw adapter plugin.
+- [x] **M2.5 / `v0.2.0` — Upstream `hermes-agent v1.1.0` & 10s Single-Container Demo**: Upgraded upstream overlay to `v1.1.0`, added SSE reconnect (`Last-Event-ID`) resilience, enforced single-use approvals & hourly quotas for `v1.1.0` high-cost tools (video generation, multi-step Computer-Use, multi-machine ops), added `v1.1.0` cost-guard config defaults (`goals.max_turns: 40`, `display.prompt_suggestions: false`), and shipped the zero-MySQL/zero-Redis `standalone-demo` profile.
 - [ ] **M3 — Enterprise Extensions**: OIDC/SAML/LDAP directory sync, custom enterprise MCP registry governance, Kubernetes runtime driver, and high-availability deployment guides.
 
 ---

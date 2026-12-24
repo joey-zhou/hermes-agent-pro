@@ -28,7 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
 
     private static final Logger log = LoggerFactory.getLogger(HttpHermesRuntimeAdapter.class);
-    private static final String PROTOCOL_VERSION = "hermes-v1.0";
+    private static final String PROTOCOL_VERSION = "hermes-v1.1";
 
     private final HermesProperties properties;
     private final ObjectMapper objectMapper;
@@ -80,7 +80,7 @@ public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
                     .header("X-Hermes-Tenant", profile.getTenantId())
                     .header("X-Hermes-Department", profile.getDeptId())
                     .header("X-Hermes-Profile", profile.getProfileCode());
-            // 上游 Hermes v1.0 api_server 通过 X-Hermes-Session-Id / X-Hermes-Session-Key 维护会话与长期记忆边界。
+            // 上游 Hermes v1.1 api_server 通过 X-Hermes-Session-Id / X-Hermes-Session-Key 维护会话与长期记忆边界。
             builder.header("X-Hermes-Session-Key",
                     profile.getTenantId() + ":" + profile.getDeptId() + ":" + profile.getProfileCode());
             if (request.sessionId() != null && !request.sessionId().isBlank()) {
@@ -146,55 +146,112 @@ public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
             Consumer<String> onSseData
     ) {
         String url = normalizeBaseUrl(profile.getEndpointUrl()) + "/v1/chat/completions";
+        int maxRetries = Math.max(0, properties.getRuntime().getSseMaxRetries());
+        long backoffMs = Math.max(0L, properties.getRuntime().getSseRetryBackoffMs());
+        String lastEventId = null;
+        String payloadJson;
         try {
-            String body = objectMapper.writeValueAsString(buildChatPayload(profile, request, true));
-            HttpRequest.Builder builder = withAuth(HttpRequest.newBuilder(URI.create(url)), apiToken)
-                    .timeout(Duration.ofMillis(properties.getRuntime().getReadTimeoutMs()))
-                    .header("Content-Type", "application/json")
-                    .header("Accept", "text/event-stream")
-                    .header("X-Hermes-Tenant", profile.getTenantId())
-                    .header("X-Hermes-Department", profile.getDeptId())
-                    .header("X-Hermes-Profile", profile.getProfileCode());
-            builder.header("X-Hermes-Session-Key",
-                    profile.getTenantId() + ":" + profile.getDeptId() + ":" + profile.getProfileCode());
-            if (request.sessionId() != null && !request.sessionId().isBlank()) {
-                builder.header("X-Hermes-Session-Id", request.sessionId());
-            }
-            HttpRequest httpRequest = builder
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                    .build();
-            HttpResponse<InputStream> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofInputStream());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                String errorText = new String(response.body().readAllBytes(), StandardCharsets.UTF_8);
-                String code = response.statusCode() == 429 ? "BUDGET_EXCEEDED" : "RUNTIME_ERROR";
-                Map<String, Object> errPayload = Map.of(
-                        "error", Map.of(
-                                "code", code,
-                                "status", response.statusCode(),
-                                "message", extractErrorMessage(errorText, "HTTP " + response.statusCode())
-                        )
-                );
-                onSseData.accept(objectMapper.writeValueAsString(errPayload));
-                return;
-            }
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (line.startsWith("data:")) {
-                        String payload = line.substring(5).trim();
-                        if (!payload.isEmpty()) {
-                            onSseData.accept(payload);
+            payloadJson = objectMapper.writeValueAsString(buildChatPayload(profile, request, true));
+        } catch (Exception ex) {
+            throw new IllegalStateException("Hermes SSE request serialization failed: " + ex.getMessage(), ex);
+        }
+
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            try {
+                HttpRequest.Builder builder = withAuth(HttpRequest.newBuilder(URI.create(url)), apiToken)
+                        .timeout(Duration.ofMillis(properties.getRuntime().getReadTimeoutMs()))
+                        .header("Content-Type", "application/json")
+                        .header("Accept", "text/event-stream")
+                        .header("X-Hermes-Tenant", profile.getTenantId())
+                        .header("X-Hermes-Department", profile.getDeptId())
+                        .header("X-Hermes-Profile", profile.getProfileCode());
+                builder.header("X-Hermes-Session-Key",
+                        profile.getTenantId() + ":" + profile.getDeptId() + ":" + profile.getProfileCode());
+                if (request.sessionId() != null && !request.sessionId().isBlank()) {
+                    builder.header("X-Hermes-Session-Id", request.sessionId());
+                }
+                if (lastEventId != null && !lastEventId.isBlank()) {
+                    // 断线重连携带 Last-Event-ID，避免上游重放已消费的 SSE 事件。
+                    builder.header("Last-Event-ID", lastEventId);
+                }
+                HttpRequest httpRequest = builder
+                        .POST(HttpRequest.BodyPublishers.ofString(payloadJson, StandardCharsets.UTF_8))
+                        .build();
+                HttpResponse<InputStream> response = httpClient.send(
+                        httpRequest, HttpResponse.BodyHandlers.ofInputStream());
+                int status = response.statusCode();
+                if (status < 200 || status >= 300) {
+                    String errorText;
+                    try (InputStream errStream = response.body()) {
+                        errorText = new String(errStream.readAllBytes(), StandardCharsets.UTF_8);
+                    }
+                    if (isRetryableGatewayStatus(status) && attempt < maxRetries) {
+                        log.warn("Transient SSE HTTP {} for profile={}, retry {}/{}",
+                                status, profile.getProfileCode(), attempt + 1, maxRetries);
+                        sleepBeforeRetry(backoffMs, attempt);
+                        continue;
+                    }
+                    String code = status == 429 ? "BUDGET_EXCEEDED" : "RUNTIME_ERROR";
+                    Map<String, Object> errPayload = Map.of(
+                            "error", Map.of(
+                                    "code", code,
+                                    "status", status,
+                                    "message", extractErrorMessage(errorText, "HTTP " + status)
+                            )
+                    );
+                    onSseData.accept(objectMapper.writeValueAsString(errPayload));
+                    return;
+                }
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (line.startsWith("id:")) {
+                            String id = line.substring(3).trim();
+                            if (!id.isEmpty()) {
+                                lastEventId = id;
+                            }
+                        } else if (line.startsWith("data:")) {
+                            String payload = line.substring(5).trim();
+                            if (!payload.isEmpty()) {
+                                onSseData.accept(payload);
+                                if ("[DONE]".equals(payload)) {
+                                    return;
+                                }
+                            }
                         }
                     }
+                    return;
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Hermes SSE stream interrupted", ex);
+            } catch (IOException ex) {
+                if (attempt >= maxRetries) {
+                    throw new IllegalStateException(
+                            "Hermes SSE stream failed after " + maxRetries + " retries: " + ex.getMessage(), ex);
+                }
+                log.warn("SSE stream dropped for profile={} (lastEventId={}), retry {}/{}: {}",
+                        profile.getProfileCode(), lastEventId, attempt + 1, maxRetries, ex.getMessage());
+                try {
+                    sleepBeforeRetry(backoffMs, attempt);
+                } catch (InterruptedException iex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Hermes SSE stream interrupted during backoff", iex);
                 }
             }
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Hermes SSE stream interrupted", ex);
-        } catch (IOException ex) {
-            throw new IllegalStateException("Hermes SSE stream failed: " + ex.getMessage(), ex);
         }
+    }
+
+    private static boolean isRetryableGatewayStatus(int status) {
+        return status == 502 || status == 503 || status == 504;
+    }
+
+    private static void sleepBeforeRetry(long baseBackoffMs, int attempt) throws InterruptedException {
+        if (baseBackoffMs <= 0L) {
+            return;
+        }
+        Thread.sleep(baseBackoffMs * (attempt + 1L));
     }
 
     @Override

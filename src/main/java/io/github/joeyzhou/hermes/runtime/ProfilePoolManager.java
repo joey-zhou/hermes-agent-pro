@@ -276,7 +276,7 @@ public class ProfilePoolManager {
         env.put("HERMES_DEPT_ID", profile.getDeptId());
         env.put("HERMES_PROFILE_CODE", profile.getProfileCode());
         env.put("API_SERVER_ENABLED", "true");
-        // 上游 Hermes v1.0 容器默认只监听 127.0.0.1，跨容器通信必须显式绑定 0.0.0.0。
+        // 上游 Hermes v1.1 容器默认只监听 127.0.0.1，跨容器通信必须显式绑定 0.0.0.0。
         env.put("API_SERVER_HOST", dockerMode ? "0.0.0.0" : "127.0.0.1");
         env.put("API_SERVER_PORT", String.valueOf(dockerMode ? 8642 : profile.getHostPort()));
         env.put("API_SERVER_KEY", profileApiToken == null ? "" : profileApiToken);
@@ -299,6 +299,10 @@ public class ProfilePoolManager {
                   enabled: true
                   host: %s
                   port: %d
+                goals:
+                  max_turns: 40
+                display:
+                  prompt_suggestions: false
                 """.formatted(
                 profile.getDefaultModel() != null ? profile.getDefaultModel() : "gpt-4o-mini",
                 proxyUrl,
@@ -336,7 +340,7 @@ public class ProfilePoolManager {
             Path memoriesDir = Files.createDirectories(dir.resolve("memories"));
             Path workspaceDir = Files.createDirectories(dir.resolve("workspace"));
             Path skillsDir = Files.createDirectories(dir.resolve("skills"));
-            // 上游 Hermes v1.0.8 容器以非 root UID(1000) 同步内置技能与状态，开放共享卷目录写权限避免 EACCES。
+            // 上游 Hermes v1.1.0 容器以非 root UID(1000) 同步内置技能与状态，开放共享卷目录写权限避免 EACCES。
             ensureSharedWritable(dir);
             ensureSharedWritable(memoriesDir);
             ensureSharedWritable(workspaceDir);

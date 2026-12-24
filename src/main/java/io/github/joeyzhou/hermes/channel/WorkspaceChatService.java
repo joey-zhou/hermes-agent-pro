@@ -10,6 +10,7 @@ import io.github.joeyzhou.hermes.auth.UserContext;
 import io.github.joeyzhou.hermes.common.ApiException;
 import io.github.joeyzhou.hermes.config.HermesProperties;
 import io.github.joeyzhou.hermes.guard.GuardVerdict;
+import io.github.joeyzhou.hermes.guard.HighRiskRuleEngine;
 import io.github.joeyzhou.hermes.guard.OnnxPromptGuard;
 import io.github.joeyzhou.hermes.guard.ReversiblePiiRedactor;
 import io.github.joeyzhou.hermes.runtime.HermesRuntimeAdapter;
@@ -23,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.HttpStatus;
@@ -41,6 +43,7 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
     private final HmsTenantProfileMapper profileMapper;
     private final HermesRuntimeAdapter runtimeAdapter;
     private final OnnxPromptGuard promptGuard;
+    private final HighRiskRuleEngine ruleEngine;
     private final ReversiblePiiRedactor piiRedactor;
     private final ApprovalService approvalService;
     private final AuditService auditService;
@@ -48,11 +51,13 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
     private final ObjectMapper objectMapper;
     private final AsyncTaskExecutor virtualThreadExecutor;
 
+    @Autowired
     public WorkspaceChatService(
             ProfilePoolManager profilePoolManager,
             HmsTenantProfileMapper profileMapper,
             HermesRuntimeAdapter runtimeAdapter,
             OnnxPromptGuard promptGuard,
+            HighRiskRuleEngine ruleEngine,
             ReversiblePiiRedactor piiRedactor,
             ApprovalService approvalService,
             AuditService auditService,
@@ -64,12 +69,29 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
         this.profileMapper = profileMapper;
         this.runtimeAdapter = runtimeAdapter;
         this.promptGuard = promptGuard;
+        this.ruleEngine = ruleEngine;
         this.piiRedactor = piiRedactor;
         this.approvalService = approvalService;
         this.auditService = auditService;
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.virtualThreadExecutor = virtualThreadExecutor;
+    }
+
+    public WorkspaceChatService(
+            ProfilePoolManager profilePoolManager,
+            HmsTenantProfileMapper profileMapper,
+            HermesRuntimeAdapter runtimeAdapter,
+            OnnxPromptGuard promptGuard,
+            ReversiblePiiRedactor piiRedactor,
+            ApprovalService approvalService,
+            AuditService auditService,
+            HermesProperties properties,
+            ObjectMapper objectMapper,
+            AsyncTaskExecutor virtualThreadExecutor
+    ) {
+        this(profilePoolManager, profileMapper, runtimeAdapter, promptGuard, new HighRiskRuleEngine(),
+                piiRedactor, approvalService, auditService, properties, objectMapper, virtualThreadExecutor);
     }
 
     public WorkspaceChatResponse chat(UserContext caller, WorkspaceChatRequest req) {
@@ -94,9 +116,13 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
                 : "ws-" + profile.getProfileCode() + "-" + caller.userId();
         String targetModel = req.model() != null ? req.model() : profile.getDefaultModel();
 
-        // 若主管已为该部门授予同类操作 24h 临时免审，则平滑降级为本人确认，避免重复打扰主管。
+        // 若主管已为该部门授予同类操作 24h 临时免审且不属于高费用单次审批工具，则降级为本人确认。
+        HighRiskRuleEngine.ToolPolicyTemplate highCostPolicy = ruleEngine != null
+                ? ruleEngine.findPolicyByDetector(guardDecision.detector()).orElse(null)
+                : null;
         GuardVerdict effectiveVerdict = guardDecision.verdict();
         if (effectiveVerdict == GuardVerdict.REQUIRE_APPROVAL
+                && (highCostPolicy == null || !highCostPolicy.singleApprovalOnly())
                 && approvalService.isDepartmentExempted(profile.getTenantId(), profile.getDeptId(), guardDecision.detector())) {
             effectiveVerdict = GuardVerdict.SELF_CONFIRM;
         }
@@ -123,6 +149,20 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
         }
 
         if (effectiveVerdict == GuardVerdict.REQUIRE_APPROVAL) {
+            if (highCostPolicy != null && highCostPolicy.maxCallsPerHour() > 0
+                    && !approvalService.tryAcquireHighCostQuota(
+                    profile.getTenantId(), profile.getDeptId(), guardDecision.detector(), highCostPolicy.maxCallsPerHour())) {
+                String quotaMsg = String.format(
+                        "部门 %s 高费用工具 %s 已达小时调用上限（%d 次/小时）",
+                        profile.getDeptId(), highCostPolicy.toolName(), highCostPolicy.maxCallsPerHour());
+                auditService.record(new AuditEventRecord(
+                        profile.getTenantId(), profile.getDeptId(), caller.userId(), profile.getId(),
+                        "HIGH_COST_QUOTA_EXCEEDED", targetModel, 0, 0, 0,
+                        BigDecimal.ZERO, BigDecimal.ZERO, "BLOCK", null, 429, guardDecision.latencyMs(),
+                        quotaMsg, null
+                ));
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "HIGH_COST_QUOTA_EXCEEDED", quotaMsg);
+            }
             String argsJson = buildPendingArgsJson(guardDecision.sanitizedText(), targetModel, sessionId, req.taskContext());
             HmsApprovalTicket ticket = approvalService.createTicket(
                     profile.getTenantId(),
@@ -133,7 +173,7 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
                     caller.userId(),
                     guardDecision.detector(),
                     argsJson,
-                    "CRITICAL",
+                    highCostPolicy != null ? highCostPolicy.riskLevel() : "CRITICAL",
                     guardDecision.reason()
             );
             int timeoutMin = Math.max(1, properties.getGuard().getApprovalTimeoutMinutes());

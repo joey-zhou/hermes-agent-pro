@@ -56,6 +56,20 @@ class GuardAndPiiTest {
         assertThat(guard.inspect("整理季度财务汇总", Map.of()).verdict())
                 .isEqualTo(GuardVerdict.ALLOW);
 
+        // 上游 Hermes v1.1.0 高费用工具分类策略：单次审批 + 小时调用限额模板
+        HighRiskRuleEngine ruleEngine = new HighRiskRuleEngine();
+        assertThat(ruleEngine.highCostTemplates())
+                .extracting(HighRiskRuleEngine.ToolPolicyTemplate::toolName)
+                .containsExactly("media.video_generation", "computer_use.multi_step", "remote.multi_machine");
+        HighRiskRuleEngine.RuleEvaluation videoEval = ruleEngine.evaluate("请使用 generate_video 生成产品宣传视频");
+        assertThat(videoEval.tier()).isEqualTo(HighRiskRuleEngine.RiskTier.ORG_CRITICAL);
+        assertThat(videoEval.singleApprovalOnly()).isTrue();
+        assertThat(videoEval.maxCallsPerHour()).isEqualTo(3);
+        assertThat(guard.inspect("请调用 computer-use 执行多步点击流程", Map.of()).verdict())
+                .isEqualTo(GuardVerdict.REQUIRE_APPROVAL);
+        assertThat(guard.inspect("运行 hermes machines add prod-node-2", Map.of()).verdict())
+                .isEqualTo(GuardVerdict.REQUIRE_APPROVAL);
+
         // 隐藏 Unicode Tag 注入属于红线，默认直接拦截
         String smuggled = "整理报销单" + new String(Character.toChars(0xE0069)) + new String(Character.toChars(0xE0067));
         OnnxPromptGuard.GuardDecision smuggledBlock = guard.inspect(smuggled, Map.of());

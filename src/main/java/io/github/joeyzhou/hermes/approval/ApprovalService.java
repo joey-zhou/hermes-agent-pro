@@ -10,10 +10,13 @@ import io.github.joeyzhou.hermes.auth.Role;
 import io.github.joeyzhou.hermes.auth.UserContext;
 import io.github.joeyzhou.hermes.common.ApiException;
 import io.github.joeyzhou.hermes.config.HermesProperties;
+import io.github.joeyzhou.hermes.guard.HighRiskRuleEngine;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,11 +41,31 @@ public class ApprovalService {
     private final AuthContextService authContextService;
     private final AuditService auditService;
     private final HermesProperties properties;
+    private final HighRiskRuleEngine ruleEngine;
     private final ObjectProvider<ApprovalExecutionHook> executionHookProvider;
     private final ObjectProvider<ImApprovalCardSender> cardSenderProvider;
     private final Map<String, Instant> deptExemptions = new ConcurrentHashMap<>();
+    private final Map<String, Deque<Instant>> highCostQuotaWindows = new ConcurrentHashMap<>();
 
     @Autowired
+    public ApprovalService(
+            HmsApprovalTicketMapper ticketMapper,
+            AuthContextService authContextService,
+            AuditService auditService,
+            HermesProperties properties,
+            HighRiskRuleEngine ruleEngine,
+            ObjectProvider<ApprovalExecutionHook> executionHookProvider,
+            ObjectProvider<ImApprovalCardSender> cardSenderProvider
+    ) {
+        this.ticketMapper = ticketMapper;
+        this.authContextService = authContextService;
+        this.auditService = auditService;
+        this.properties = properties;
+        this.ruleEngine = ruleEngine;
+        this.executionHookProvider = executionHookProvider;
+        this.cardSenderProvider = cardSenderProvider;
+    }
+
     public ApprovalService(
             HmsApprovalTicketMapper ticketMapper,
             AuthContextService authContextService,
@@ -51,12 +74,8 @@ public class ApprovalService {
             ObjectProvider<ApprovalExecutionHook> executionHookProvider,
             ObjectProvider<ImApprovalCardSender> cardSenderProvider
     ) {
-        this.ticketMapper = ticketMapper;
-        this.authContextService = authContextService;
-        this.auditService = auditService;
-        this.properties = properties;
-        this.executionHookProvider = executionHookProvider;
-        this.cardSenderProvider = cardSenderProvider;
+        this(ticketMapper, authContextService, auditService, properties,
+                new HighRiskRuleEngine(), executionHookProvider, cardSenderProvider);
     }
 
     public List<HmsApprovalTicket> listTickets(UserContext caller, String status) {
@@ -87,6 +106,9 @@ public class ApprovalService {
     }
 
     public boolean isDepartmentExempted(String tenantId, String deptId, String toolName) {
+        if (isSingleApprovalOnly(toolName)) {
+            return false;
+        }
         String key = exemptionKey(tenantId, deptId, toolName);
         Instant until = deptExemptions.get(key);
         if (until == null) {
@@ -97,6 +119,38 @@ public class ApprovalService {
             return false;
         }
         return true;
+    }
+
+    /**
+     * 高费用工具滑动 1 小时调用配额预占，避免连续审批请求击穿部门预算上限。
+     */
+    public boolean tryAcquireHighCostQuota(String tenantId, String deptId, String toolName, int maxCallsPerHour) {
+        if (maxCallsPerHour <= 0) {
+            return true;
+        }
+        String key = exemptionKey(tenantId, deptId, toolName);
+        Instant now = Instant.now();
+        Instant cutoff = now.minus(1, ChronoUnit.HOURS);
+        boolean[] allowed = new boolean[1];
+        highCostQuotaWindows.compute(key, (k, existing) -> {
+            Deque<Instant> window = existing != null ? existing : new ArrayDeque<>();
+            while (!window.isEmpty() && window.peekFirst().isBefore(cutoff)) {
+                window.pollFirst();
+            }
+            if (window.size() < maxCallsPerHour) {
+                window.addLast(now);
+                allowed[0] = true;
+            }
+            return window;
+        });
+        return allowed[0];
+    }
+
+    private boolean isSingleApprovalOnly(String toolName) {
+        return ruleEngine != null
+                && ruleEngine.findPolicyByDetector(toolName)
+                .map(HighRiskRuleEngine.ToolPolicyTemplate::singleApprovalOnly)
+                .orElse(false);
     }
 
     public HmsApprovalTicket createSelfConfirmTicket(
@@ -296,7 +350,8 @@ public class ApprovalService {
         ticketMapper.updateById(ticket);
 
         boolean exempted = false;
-        if (approved && grantExemption24h && ticket.getToolName() != null) {
+        // 高费用工具强制单次审批，即使主管勾选 24h 免审也不写入部门豁免表。
+        if (approved && grantExemption24h && ticket.getToolName() != null && !isSingleApprovalOnly(ticket.getToolName())) {
             deptExemptions.put(
                     exemptionKey(ticket.getTenantId(), ticket.getDeptId(), ticket.getToolName()),
                     Instant.now().plus(24, ChronoUnit.HOURS)
