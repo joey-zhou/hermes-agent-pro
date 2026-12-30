@@ -290,7 +290,7 @@ public class HermesProperties {
         private boolean onnxEnabled = false;
         private boolean autoDownload = false;
         private boolean piiRedactionEnabled = true;
-        private String modelRepo = "joey-zhou/shield-onnx-bi";
+        private String modelRepo = "zzq980308/shield-onnx-bi";
         private String modelDir = "./models/shield-onnx-bi";
         private String modelFile = "model_int8.onnx";
         private String tokenizerFile = "tokenizer.json";

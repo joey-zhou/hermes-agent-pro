@@ -87,7 +87,7 @@ flowchart LR
 - **实时费用账本与硬预算熔断**
   - 内置兼容 OpenAI / Anthropic 协议的集中式模型代理，接管所有 Hermes 实例的模型流量，精确统计各部门、成员与技能的 Token 消耗并自动触发软告警与硬熔断。
 - **纯 CPU 本地 ONNX 安全阀（零显存依赖）**
-  - 进程内集成 ONNX Runtime 与纯 Java HuggingFace `tokenizer.json` 引擎（兼容 BPE / Unigram / WordPiece 与动态 `config.json` 标签解析），默认对接 Apache-2.0 中英双语护栏模型 [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi)（`135.9 MB` INT8 量化权重，JVM 纯 CPU 实测 P50 约 `10.6ms`，8K 长窗），在消息、外部文档、Shell 与 MCP 返回进入 Agent 前精准拦截提示注入与工具投毒（高危合法运维误杀 `1.28%`），并支持请求级可逆 PII 脱敏还原。
+  - 进程内集成 ONNX Runtime 与纯 Java HuggingFace `tokenizer.json` 引擎（兼容 BPE / Unigram / WordPiece 与动态 `config.json` 标签解析），默认对接 Apache-2.0 中英双语护栏模型 [`zzq980308/shield-onnx-bi`](https://huggingface.co/zzq980308/shield-onnx-bi)（`135.9 MB` INT8 量化权重，JVM 纯 CPU 实测 P50 约 `10.6ms`，8K 长窗），在消息、外部文档、Shell 与 MCP 返回进入 Agent 前精准拦截提示注入与工具投毒（高危合法运维误杀 `1.28%`），并支持请求级可逆 PII 脱敏还原。
 - **实用四档分级防护与飞书 / 企微审批卡片**
   - 常规操作无感放行；读私钥/`.env`/凭据外传等红线毫秒级硬拦；局部敏感删除由本人对话内一键确认不打扰上级；删库/停机等不可逆高危进入 Web/飞书/企微审批并附带任务背景、5 分钟自动过期、不阻塞会话、随时撤回与部门 24h 同类免审；针对 `v1.1.0` 视频生成、多步 Computer-Use 与多机 SSH 控制等高费用工具，强制**单次审批（禁止 24h 免审）**并内置**滑动小时调用限额**。
 - **可选低时延语音与硬件插件**
@@ -133,7 +133,7 @@ docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
 
 ### 本地 ONNX 安全护栏（Apache-2.0，零显存纯 CPU）
 
-在 `.env` 中设置 `ONNX_GUARD_ENABLED=true` 与 `ONNX_GUARD_AUTO_DOWNLOAD=true`（或预先将权重挂载至 `./models/shield-onnx-bi/`），即可启用默认 Apache-2.0 中英双语模型 [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi)（`135.9 MB` INT8 权重，纯 CPU ~10.6ms）执行进程内提示注入与 MCP/Shell 投毒检测；也支持通过 `ONNX_GUARD_MODEL_REPO` / `ONNX_GUARD_MODEL_FILE` 热替换任意兼容的 HuggingFace ONNX 分类模型。
+在 `.env` 中设置 `ONNX_GUARD_ENABLED=true` 与 `ONNX_GUARD_AUTO_DOWNLOAD=true`（或预先将权重挂载至 `./models/shield-onnx-bi/`），即可启用默认 Apache-2.0 中英双语模型 [`zzq980308/shield-onnx-bi`](https://huggingface.co/zzq980308/shield-onnx-bi)（`135.9 MB` INT8 权重，纯 CPU ~10.6ms）执行进程内提示注入与 MCP/Shell 投毒检测；也支持通过 `ONNX_GUARD_MODEL_REPO` / `ONNX_GUARD_MODEL_FILE` 热替换任意兼容的 HuggingFace ONNX 分类模型。
 
 挂载权重后可执行本地真权重纯 CPU 延迟与中英文对抗基准测试：
 
@@ -154,7 +154,7 @@ docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
 
 - [x] **M0 — 仓库骨架与架构规范**：Maven / Spring Boot 4.2 工程骨架、Vue 3.5 控制台骨架、Docker Compose 模板与架构文档。
 - [x] **M1 — 控制面核心与隔离实例池**：多租户 RBAC、隔离 Hermes v1.0 适配器、统一 OpenAI/Anthropic 流式代理与 Redis Lua 硬预算熔断、审计日志落库。
-- [x] **M2 — 安全护栏、企业 IM 审批与语音插件**：前置高危规则、请求级可逆 PII 脱敏还原、进程内 ONNX 护栏（纯 Java BPE/Unigram/WordPiece 分词器 + Apache-2.0 `joey-zhou/shield-onnx-bi`）、飞书/企业微信交互式审批卡片、审批队列管理台及可选语音/ESP32-S3 与 OpenClaw 适配插件。
+- [x] **M2 — 安全护栏、企业 IM 审批与语音插件**：前置高危规则、请求级可逆 PII 脱敏还原、进程内 ONNX 护栏（纯 Java BPE/Unigram/WordPiece 分词器 + Apache-2.0 `zzq980308/shield-onnx-bi`）、飞书/企业微信交互式审批卡片、审批队列管理台及可选语音/ESP32-S3 与 OpenClaw 适配插件。
 - [x] **M2.5 / `v0.2.0` — 适配上游 `hermes-agent v1.1.0` 与 10 秒单容器试玩**：升级上游编排至 `v1.1.0`，增强 SSE 断线重连（`Last-Event-ID`），在四档护栏中新增 `v1.1.0` 高费用工具（视频生成、多步 Computer-Use、多机 SSH 控制）单次审批与小时调用限额模板，收敛 v1.1 高消耗默认配置（`goals.max_turns: 40`、`display.prompt_suggestions: false`），并新增零 MySQL/零 Redis 的 `standalone-demo` Profile。
 - [ ] **M3 — 企业高阶扩展**：OIDC/SAML/LDAP 目录同步、企业私有 MCP 注册表治理、Kubernetes 运行时驱动与高可用部署文档。
 

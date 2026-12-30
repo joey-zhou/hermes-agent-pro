@@ -79,7 +79,7 @@ hermes:
     onnx-enabled: ${ONNX_GUARD_ENABLED:false}
     auto-download: ${ONNX_GUARD_AUTO_DOWNLOAD:false}
     pii-redaction-enabled: ${HERMES_PII_REDACTION_ENABLED:true}
-    model-repo: ${ONNX_GUARD_MODEL_REPO:joey-zhou/shield-onnx-bi}
+    model-repo: ${ONNX_GUARD_MODEL_REPO:zzq980308/shield-onnx-bi}
     model-dir: ${ONNX_GUARD_MODEL_DIR:./models/shield-onnx-bi}
     model-file: ${ONNX_GUARD_MODEL_FILE:model_int8.onnx}
     tokenizer-file: ${ONNX_GUARD_TOKENIZER_FILE:tokenizer.json}

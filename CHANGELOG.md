@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.3] - 2026-12-21
 
 ### Added
-- **Default Apache-2.0 Bilingual Guardrail (`joey-zhou/shield-onnx-bi`)**: Switched the default zero-GPU in-JVM ONNX guard to the Apache-2.0 bilingual guardrail [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi) (`135.9 MB` INT8 ONNX, ~10.6–14.9 ms pure-CPU P50, 8K context, `1.28%` hard-benign DevOps FPR) with `ONNX_GUARD_MAX_SEQ_LENGTH=1024`.
+- **Default Apache-2.0 Bilingual Guardrail (`zzq980308/shield-onnx-bi`)**: Switched the default zero-GPU in-JVM ONNX guard to the Apache-2.0 bilingual guardrail [`zzq980308/shield-onnx-bi`](https://huggingface.co/zzq980308/shield-onnx-bi) (`135.9 MB` INT8 ONNX, ~10.6–14.9 ms pure-CPU P50, 8K context, `1.28%` hard-benign DevOps FPR) with `ONNX_GUARD_MAX_SEQ_LENGTH=1024`.
 - **30-Second Zero-Build GHCR Quickstart**: Added `image: ${HERMES_PRO_IMAGE:-ghcr.io/joey-zhou/hermes-agent-pro:latest}` alongside `build:` in `docker-compose.yml` so users can start directly from pre-built public GHCR images (`docker compose up -d`) or append `--build` to compile from source.
 
 ### Fixed
@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Multi-Tenant RBAC & Profile Isolation**: Three-tier Sa-Token role hierarchy (`ORG_ADMIN` / `BUILDER` / `MEMBER`), per-department isolated Hermes runtime profiles (`PROCESS_PROFILE` and `DOCKER_CONTAINER` modes), encrypted runtime credentials, and strict zero-cross-tenant memory boundaries.
 - **Unified Model Proxy & Hard Budget Circuit Breaker**: OpenAI (`/proxy/v1/chat/completions`) and Anthropic (`/proxy/v1/messages`) streaming proxy powered by JDK 25 virtual threads, micro-USD atomic Redis Lua budget counters, USD/CNY ledger tracking, and instant HTTP `429` hard circuit breaking.
 - **Four-Tier Safety Guard & Reversible PII Redaction**:
-  - Zero-GPU in-JVM ONNX Runtime (`joey-zhou/shield-onnx-bi`, Apache-2.0) with pure-Java WordPiece `tokenizer.json` loading and Fail-Closed fallback;
+  - Zero-GPU in-JVM ONNX Runtime (`zzq980308/shield-onnx-bi`, Apache-2.0) with pure-Java WordPiece `tokenizer.json` loading and Fail-Closed fallback;
   - Deterministic four-tier execution classification (`ALLOW` / `BLOCK` redline / `SELF_CONFIRM` local sensitive / `REQUIRE_APPROVAL` org-critical) plus hidden Unicode Tag stripping;
   - Request-scoped reversible PII masking and restoration (phone, email, ID card, bank card, API secrets) so raw PII never persists into isolated profile volumes.
 - **Contextual Web, Feishu & WeCom Approvals**:

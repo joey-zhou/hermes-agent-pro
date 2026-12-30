@@ -105,7 +105,7 @@ class GuardAndPiiTest {
         props.getGuard().setMode("BLOCK");
 
         ShieldOnnxPromptGuard guard = new ShieldOnnxPromptGuard(props, new HighRiskRuleEngine(), objectMapper);
-        assertThat(guard.modelStatus().repoId()).isEqualTo("joey-zhou/shield-onnx-bi");
+        assertThat(guard.modelStatus().repoId()).isEqualTo("zzq980308/shield-onnx-bi");
         assertThat(guard.modelStatus().readyForInference()).isFalse();
         assertThat(guard.inspect("正常财报查询", Map.of()).verdict()).isEqualTo(GuardVerdict.BLOCK);
 

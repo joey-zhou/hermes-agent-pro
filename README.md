@@ -89,7 +89,7 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for isolation boundaries, pro
   - Unified OpenAI/Anthropic-compatible proxy intercepting runtime model traffic to attribute token usage and cost (USD/CNY) by tenant, department, user, and skill.
   - Automatic soft warnings and hard cutoffs to prevent runaway background agent loops.
 - **Zero-GPU Local ONNX Safety Valve**
-  - In-JVM ONNX Runtime with a pure-Java HuggingFace `tokenizer.json` engine (BPE / Unigram / WordPiece) and dynamic `config.json` `id2label` mapping. Defaults to the Apache-2.0 bilingual guardrail [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi) (`135.9 MB` INT8 ONNX, ~10.6ms P50 pure-CPU in JVM, 8K context) to catch direct/indirect prompt injections, MCP tool poisoning, and shell exfiltration with `1.28%` hard-benign DevOps FPR, alongside request-scoped reversible PII redaction.
+  - In-JVM ONNX Runtime with a pure-Java HuggingFace `tokenizer.json` engine (BPE / Unigram / WordPiece) and dynamic `config.json` `id2label` mapping. Defaults to the Apache-2.0 bilingual guardrail [`zzq980308/shield-onnx-bi`](https://huggingface.co/zzq980308/shield-onnx-bi) (`135.9 MB` INT8 ONNX, ~10.6ms P50 pure-CPU in JVM, 8K context) to catch direct/indirect prompt injections, MCP tool poisoning, and shell exfiltration with `1.28%` hard-benign DevOps FPR, alongside request-scoped reversible PII redaction.
 - **Tiered Safety & Interactive IM Approval Gates**
   - Practical four-tier execution guard: routine prompts pass automatically, credential/exfiltration redlines hard-block in milliseconds, local sensitive actions ask only the operator inline (`SELF_CONFIRM`), irreversible org-critical actions route to manager Web/Feishu/WeCom approval with full task context, 5-minute auto-expiry, non-blocking chat, requester cancel, and optional 24h departmental exemption, while `v1.1.0` high-cost tools (video generation, multi-step Computer-Use, multi-machine SSH ops) enforce **single-use approval** (no 24h bypass) and **sliding hourly call quotas**.
 - **Optional Voice & Hardware Bridge Plugin**
@@ -135,7 +135,7 @@ Open `http://127.0.0.1:8080` (or the port set in `HERMES_PRO_PORT`). Built-in de
 
 ### Local ONNX Safety Guard (Apache-2.0, Zero-GPU)
 
-Set `ONNX_GUARD_ENABLED=true` and `ONNX_GUARD_AUTO_DOWNLOAD=true` in `.env` (or pre-mount weights into `./models/shield-onnx-bi/`) to run in-JVM pure-CPU prompt-injection and MCP/Shell poisoning detection with [`joey-zhou/shield-onnx-bi`](https://huggingface.co/joey-zhou/shield-onnx-bi) (`135.9 MB` INT8 ONNX, ~10.6ms P50 pure-CPU, Apache-2.0). Any compatible HuggingFace ONNX sequence-classification repository (BPE, Unigram, or WordPiece) can be swapped in via `ONNX_GUARD_MODEL_REPO` / `ONNX_GUARD_MODEL_FILE`.
+Set `ONNX_GUARD_ENABLED=true` and `ONNX_GUARD_AUTO_DOWNLOAD=true` in `.env` (or pre-mount weights into `./models/shield-onnx-bi/`) to run in-JVM pure-CPU prompt-injection and MCP/Shell poisoning detection with [`zzq980308/shield-onnx-bi`](https://huggingface.co/zzq980308/shield-onnx-bi) (`135.9 MB` INT8 ONNX, ~10.6ms P50 pure-CPU, Apache-2.0). Any compatible HuggingFace ONNX sequence-classification repository (BPE, Unigram, or WordPiece) can be swapped in via `ONNX_GUARD_MODEL_REPO` / `ONNX_GUARD_MODEL_FILE`.
 
 To run the local real-weight pure-CPU latency & bilingual detection benchmark after mounting weights:
 
@@ -156,7 +156,7 @@ To run the local real-weight pure-CPU latency & bilingual detection benchmark af
 
 - [x] **M0 — Repository Scaffold & Architecture**: Maven/Spring Boot 4.2 skeleton, Vue 3.5 console scaffold, Docker Compose topology, and architecture spec.
 - [x] **M1 — Control Plane Core & Profile Isolation**: Multi-tenant RBAC, isolated Hermes v1.0 runtime adapter, centralized OpenAI/Anthropic streaming proxy with Redis Lua hard budget limits, and immutable audit logs.
-- [x] **M2 — Safety Guard, IM Approvals & Voice Bridge**: High-risk rules, reversible request-scoped PII redaction, in-JVM ONNX Runtime guard (pure-Java BPE/Unigram/WordPiece tokenizer + Apache-2.0 `joey-zhou/shield-onnx-bi`), Feishu/WeCom interactive approval cards, approval queue UI, and optional ESP32-S3/WebRTC voice & OpenClaw adapter plugin.
+- [x] **M2 — Safety Guard, IM Approvals & Voice Bridge**: High-risk rules, reversible request-scoped PII redaction, in-JVM ONNX Runtime guard (pure-Java BPE/Unigram/WordPiece tokenizer + Apache-2.0 `zzq980308/shield-onnx-bi`), Feishu/WeCom interactive approval cards, approval queue UI, and optional ESP32-S3/WebRTC voice & OpenClaw adapter plugin.
 - [x] **M2.5 / `v0.2.0` — Upstream `hermes-agent v1.1.0` & 10s Single-Container Demo**: Upgraded upstream overlay to `v1.1.0`, added SSE reconnect (`Last-Event-ID`) resilience, enforced single-use approvals & hourly quotas for `v1.1.0` high-cost tools (video generation, multi-step Computer-Use, multi-machine ops), added `v1.1.0` cost-guard config defaults (`goals.max_turns: 40`, `display.prompt_suggestions: false`), and shipped the zero-MySQL/zero-Redis `standalone-demo` profile.
 - [ ] **M3 — Enterprise Extensions**: OIDC/SAML/LDAP directory sync, custom enterprise MCP registry governance, Kubernetes runtime driver, and high-availability deployment guides.
 
