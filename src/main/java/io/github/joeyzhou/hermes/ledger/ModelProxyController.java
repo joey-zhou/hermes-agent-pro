@@ -30,9 +30,11 @@ public class ModelProxyController {
     public ResponseEntity<StreamingResponseBody> chatCompletions(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestHeader(value = "X-Hermes-User", required = false) String userId,
+            @RequestHeader(value = "X-Hermes-Data-Sensitivity", required = false) String sensitivityLevel,
+            @RequestHeader(value = "X-Hermes-Memory-Zone", required = false) String memoryZone,
             @RequestBody String body
     ) {
-        return modelProxyService.forwardOpenAiChat(authorization, userId, body);
+        return modelProxyService.forwardOpenAiChat(authorization, userId, sensitivityLevel, memoryZone, body);
     }
 
     @PostMapping("/messages")
@@ -41,9 +43,11 @@ public class ModelProxyController {
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestHeader(value = "anthropic-version", required = false) String anthropicVersion,
             @RequestHeader(value = "X-Hermes-User", required = false) String userId,
+            @RequestHeader(value = "X-Hermes-Data-Sensitivity", required = false) String sensitivityLevel,
+            @RequestHeader(value = "X-Hermes-Memory-Zone", required = false) String memoryZone,
             @RequestBody String body
     ) {
         return modelProxyService.forwardAnthropicMessages(
-                xApiKey, authorization, anthropicVersion, userId, body);
+                xApiKey, authorization, anthropicVersion, userId, sensitivityLevel, memoryZone, body);
     }
 }

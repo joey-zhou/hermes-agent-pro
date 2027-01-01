@@ -12,7 +12,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1-6DB33F.svg)](https://spring.io/projects/spring-ai)
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D.svg)](https://vuejs.org/)
-[![Status](https://img.shields.io/badge/Status-v0.2.0%20Ready-10B981.svg)](#roadmap)
+[![Status](https://img.shields.io/badge/Status-v0.3.0%20Ready-10B981.svg)](#roadmap)
 
 <br />
 
@@ -26,13 +26,14 @@
 
 ## Why `hermes-agent-pro`?
 
-[`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent) (v1.1.0 "The Marquee Release") delivers a remarkable self-improving personal agent with video direction/editing, multi-machine control, faster multi-step Computer-Use, persistent memory, and multi-channel gateways. However, Hermes is fundamentally engineered around a **single-operator trust boundary**.
+[`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent) (v1.1.2) delivers a remarkable self-improving personal agent with video direction/editing, multi-machine control, faster multi-step Computer-Use, persistent memory, and multi-channel gateways. However, Hermes is fundamentally engineered around a **single-operator trust boundary**.
 
-When engineering teams or enterprises attempt to roll out Hermes across departments on shared infrastructure, they immediately hit four governance gaps:
+When engineering teams or enterprises attempt to roll out Hermes across departments on shared infrastructure, they immediately hit governance gaps:
 
-| Dimension | Upstream `hermes-agent` v1.1.0 | `hermes-agent-pro` (Control Plane) |
+| Dimension | Upstream `hermes-agent` v1.1.2 | `hermes-agent-pro` (Control Plane) |
 | :--- | :--- | :--- |
-| **Tenancy & Memory Isolation** | Single-user backend or manual static `~/.hermes/profiles/` | Unified **Admin / Builder / Member** RBAC with container/profile-level isolated memory, workspace, and encrypted credentials |
+| **Tenancy & Memory Routing** | Single memory-provider slot (`#24770`) and manual static `~/.hermes/profiles/` | Unified **Admin / Builder / Member** RBAC plus **multi-provider memory routing** (`PGVECTOR` / `QDRANT` / `REDIS_VEC` / `MEM0` / `HONCHO` / local) by department & sensitivity level with Fail-Closed cross-zone protection |
+| **Profile Distribution** | Community/manual profile sharing (`#178486`) | **Internal controlled Profile Catalog** (`DRAFT → PENDING_REVIEW → PUBLISHED → DEPRECATED`) with locked tool tiers, budgets, and guard modes—members clone only approved templates |
 | **Budget & Cost Control** | Per-provider API keys with no departmental hard cap (v1.1 defaults raise `goals.max_turns` and enable prompt suggestions) | Real-time **multi-provider token & cost ledger** with per-department/per-user daily & monthly hard circuit breakers plus safe v1.1 cost defaults |
 | **Security & Tool Approval** | Autonomous shell, file, video generation, Computer-Use, and multi-machine execution | **Zero-GPU local ONNX prompt-injection & reversible PII guard (Apache-2.0, `135.9 MB` INT8 CPU)** + **four-tier execution governance** (redline hard-block, inline self-confirm, single-use approval & hourly quotas for v1.1 high-cost tools, and contextual manager approval) |
 | **Enterprise Channels & Legacy Stack** | Personal chat bots (`hermes gateway setup`) | Native **WeCom / Feishu / DingTalk** org-synced approval cards, centralized audit trail, and **Java 25 / Spring Boot 4.2** integration |
@@ -82,9 +83,10 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for isolation boundaries, pro
 
 ## Core Capabilities
 
-- **Multi-Tenant RBAC & Profile Isolation**
+- **Multi-Tenant RBAC, Multi-Provider Memory Routing & Profile Catalog**
   - Three-tier role hierarchy (`Org Admin`, `Agent Builder`, `Member`) backed by Sa-Token and optional OIDC/LDAP sync.
-  - Strict per-tenant workspace, memory, MCP allowlist, and credential vault boundaries—zero cross-user context leakage.
+  - Policy-driven multi-provider memory routing (`#24770`) by tenant, department, and sensitivity level (`PUBLIC` → `RESTRICTED`), injecting `X-Hermes-Memory-*` routing headers at both runtime and model-proxy gateways with Fail-Closed cross-zone denials.
+  - Internal controlled Profile Catalog (`#178486`) enforcing approval workflows before publishing templates and preventing privilege, budget, or skill escalation on clone.
 - **Real-Time Cost Ledger & Hard Circuit Breakers**
   - Unified OpenAI/Anthropic-compatible proxy intercepting runtime model traffic to attribute token usage and cost (USD/CNY) by tenant, department, user, and skill.
   - Automatic soft warnings and hard cutoffs to prevent runaway background agent loops.
@@ -123,7 +125,7 @@ cp .env.example .env
 # 3. Instant start via pre-built GHCR image (zero-key local Finance & R&D sandbox)
 docker compose up -d
 
-# Or run with real upstream NousResearch/hermes-agent:v1.1.0 runtime containers (per-dept named volumes)
+# Or run with real upstream NousResearch/hermes-agent:v1.1.2 runtime containers (per-dept named volumes)
 docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
 
 # Prefer building from local source? Append --build to either command above
@@ -158,6 +160,7 @@ To run the local real-weight pure-CPU latency & bilingual detection benchmark af
 - [x] **M1 — Control Plane Core & Profile Isolation**: Multi-tenant RBAC, isolated Hermes v1.0 runtime adapter, centralized OpenAI/Anthropic streaming proxy with Redis Lua hard budget limits, and immutable audit logs.
 - [x] **M2 — Safety Guard, IM Approvals & Voice Bridge**: High-risk rules, reversible request-scoped PII redaction, in-JVM ONNX Runtime guard (pure-Java BPE/Unigram/WordPiece tokenizer + Apache-2.0 `zzq980308/shield-onnx-bi`), Feishu/WeCom interactive approval cards, approval queue UI, and optional ESP32-S3/WebRTC voice & OpenClaw adapter plugin.
 - [x] **M2.5 / `v0.2.0` — Upstream `hermes-agent v1.1.0` & 10s Single-Container Demo**: Upgraded upstream overlay to `v1.1.0`, added SSE reconnect (`Last-Event-ID`) resilience, enforced single-use approvals & hourly quotas for `v1.1.0` high-cost tools (video generation, multi-step Computer-Use, multi-machine ops), added `v1.1.0` cost-guard config defaults (`goals.max_turns: 40`, `display.prompt_suggestions: false`), and shipped the zero-MySQL/zero-Redis `standalone-demo` profile.
+- [x] **M2.8 / `v0.3.0` — Upstream `v1.1.2`, Multi-Provider Memory Routing & Profile Catalog**: Aligned runtime image/protocol to `nousresearch/hermes-agent:v1.1.2`, added policy-driven multi-provider memory routing with Fail-Closed cross-zone denial (`#24770`), shipped an approval-gated internal Profile Catalog blocking privilege escalation on clone (`#178486`), and added Vue 3 console views pre-seeded in `standalone-demo`.
 - [ ] **M3 — Enterprise Extensions**: OIDC/SAML/LDAP directory sync, custom enterprise MCP registry governance, Kubernetes runtime driver, and high-availability deployment guides.
 
 ---

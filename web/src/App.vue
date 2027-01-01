@@ -104,6 +104,8 @@ const pendingApprovals = ref(0)
 const navItems = [
   { path: '/workspace', label: '工作区' },
   { path: '/approvals', label: '审批队列' },
+  { path: '/memory-routes', label: '记忆路由' },
+  { path: '/catalog', label: 'Profile 目录' },
   { path: '/budgets', label: '预算与账本' },
   { path: '/profiles', label: '实例池与护栏' },
   { path: '/audit', label: '审计日志' },

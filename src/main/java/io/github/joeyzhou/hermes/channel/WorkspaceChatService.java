@@ -13,6 +13,7 @@ import io.github.joeyzhou.hermes.guard.GuardVerdict;
 import io.github.joeyzhou.hermes.guard.HighRiskRuleEngine;
 import io.github.joeyzhou.hermes.guard.OnnxPromptGuard;
 import io.github.joeyzhou.hermes.guard.ReversiblePiiRedactor;
+import io.github.joeyzhou.hermes.memory.MemoryRoutingService;
 import io.github.joeyzhou.hermes.runtime.HermesRuntimeAdapter;
 import io.github.joeyzhou.hermes.runtime.ProfilePoolManager;
 import io.github.joeyzhou.hermes.runtime.entity.HmsTenantProfile;
@@ -24,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -50,6 +52,7 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
     private final HermesProperties properties;
     private final ObjectMapper objectMapper;
     private final AsyncTaskExecutor virtualThreadExecutor;
+    private final MemoryRoutingService memoryRoutingService;
 
     @Autowired
     public WorkspaceChatService(
@@ -63,7 +66,8 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
             AuditService auditService,
             HermesProperties properties,
             ObjectMapper objectMapper,
-            @Qualifier("virtualThreadExecutor") AsyncTaskExecutor virtualThreadExecutor
+            @Qualifier("virtualThreadExecutor") AsyncTaskExecutor virtualThreadExecutor,
+            ObjectProvider<MemoryRoutingService> memoryRoutingServiceProvider
     ) {
         this.profilePoolManager = profilePoolManager;
         this.profileMapper = profileMapper;
@@ -76,6 +80,25 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.virtualThreadExecutor = virtualThreadExecutor;
+        this.memoryRoutingService = memoryRoutingServiceProvider != null
+                ? memoryRoutingServiceProvider.getIfAvailable() : null;
+    }
+
+    public WorkspaceChatService(
+            ProfilePoolManager profilePoolManager,
+            HmsTenantProfileMapper profileMapper,
+            HermesRuntimeAdapter runtimeAdapter,
+            OnnxPromptGuard promptGuard,
+            HighRiskRuleEngine ruleEngine,
+            ReversiblePiiRedactor piiRedactor,
+            ApprovalService approvalService,
+            AuditService auditService,
+            HermesProperties properties,
+            ObjectMapper objectMapper,
+            AsyncTaskExecutor virtualThreadExecutor
+    ) {
+        this(profilePoolManager, profileMapper, runtimeAdapter, promptGuard, ruleEngine,
+                piiRedactor, approvalService, auditService, properties, objectMapper, virtualThreadExecutor, null);
     }
 
     public WorkspaceChatService(
@@ -187,7 +210,9 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
             );
         }
 
-        return dispatchToRuntime(profile, caller.userId(), sessionId, req.model(), guardDecision);
+        MemoryRoutingService.MemoryRouteDecision routeDecision = resolveMemoryRoute(
+                profile, caller.userId(), req.sensitivityLevel(), req.targetMemoryZone());
+        return dispatchToRuntime(profile, caller.userId(), sessionId, req.model(), guardDecision, routeDecision);
     }
 
     @Override
@@ -204,8 +229,10 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
         OnnxPromptGuard.GuardDecision approvedDecision = new OnnxPromptGuard.GuardDecision(
                 GuardVerdict.ALLOW, 0.0, "已确认放行", "approval:" + ticket.getTicketId(), 0L, message
         );
+        MemoryRoutingService.MemoryRouteDecision routeDecision = resolveMemoryRoute(
+                profile, ticket.getRequesterUserId(), null, null);
         WorkspaceChatResponse response = dispatchToRuntime(
-                profile, ticket.getRequesterUserId(), sessionId, model, approvedDecision);
+                profile, ticket.getRequesterUserId(), sessionId, model, approvedDecision, routeDecision);
         return response.reply();
     }
 
@@ -218,6 +245,10 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
         if (guardDecision.verdict() != GuardVerdict.ALLOW && guardDecision.verdict() != GuardVerdict.AUDIT_FLAGGED) {
             throw ApiException.forbidden(guardDecision.reason());
         }
+
+        MemoryRoutingService.MemoryRouteDecision routeDecision = resolveMemoryRoute(
+                profile, caller.userId(), req.sensitivityLevel(), req.targetMemoryZone());
+        Map<String, String> routeHeaders = routeDecision != null ? routeDecision.toHeaders() : Map.of();
 
         String sessionId = (req.sessionId() != null && !req.sessionId().isBlank())
                 ? req.sessionId().trim()
@@ -234,7 +265,8 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
                         req.model(),
                         sessionId,
                         caller.userId(),
-                        List.of(new HermesRuntimeAdapter.ChatMessage("user", outboundText))
+                        List.of(new HermesRuntimeAdapter.ChatMessage("user", outboundText)),
+                        routeHeaders
                 );
                 runtimeAdapter.streamChat(profile, apiToken, runtimeReq, chunk -> {
                     try {
@@ -263,22 +295,37 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
         return objectMapper.writeValueAsString(pendingArgs);
     }
 
+    private MemoryRoutingService.MemoryRouteDecision resolveMemoryRoute(
+            HmsTenantProfile profile,
+            String userId,
+            String requestedSensitivity,
+            String requestedZone
+    ) {
+        if (memoryRoutingService == null) {
+            return null;
+        }
+        return memoryRoutingService.resolveForProfile(profile, userId, requestedSensitivity, requestedZone);
+    }
+
     private WorkspaceChatResponse dispatchToRuntime(
             HmsTenantProfile profile,
             String userId,
             String sessionId,
             String model,
-            OnnxPromptGuard.GuardDecision guardDecision
+            OnnxPromptGuard.GuardDecision guardDecision,
+            MemoryRoutingService.MemoryRouteDecision routeDecision
     ) {
         ReversiblePiiRedactor.RedactionSession piiSession = properties.getGuard().isPiiRedactionEnabled()
                 ? piiRedactor.redact(guardDecision.sanitizedText())
                 : new ReversiblePiiRedactor.RedactionSession(guardDecision.sanitizedText(), Map.of(), 0);
 
+        Map<String, String> routeHeaders = routeDecision != null ? routeDecision.toHeaders() : Map.of();
         HermesRuntimeAdapter.RuntimeChatRequest runtimeReq = new HermesRuntimeAdapter.RuntimeChatRequest(
                 model,
                 sessionId,
                 userId,
-                List.of(new HermesRuntimeAdapter.ChatMessage("user", piiSession.maskedText()))
+                List.of(new HermesRuntimeAdapter.ChatMessage("user", piiSession.maskedText())),
+                routeHeaders
         );
 
         String apiToken = profilePoolManager.decryptApiToken(profile);
@@ -304,6 +351,9 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
 
         String restoredReply = piiSession.restore(result.reply());
 
+        String routeSuffix = routeDecision != null
+                ? " [memory=" + routeDecision.providerType() + ":" + routeDecision.namespace() + "]"
+                : "";
         auditService.record(new AuditEventRecord(
                 profile.getTenantId(), profile.getDeptId(), userId, profile.getId(),
                 "WORKSPACE_CHAT", result.model(),
@@ -311,7 +361,7 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
                 result.promptTokens() + result.completionTokens(),
                 BigDecimal.ZERO, BigDecimal.ZERO,
                 guardDecision.verdict().name(), null, 200, result.latencyMs(),
-                "对话路由至 " + profile.getProfileCode()
+                "对话路由至 " + profile.getProfileCode() + routeSuffix
                         + (piiSession.redactedCount() > 0 ? " (PII 脱敏 " + piiSession.redactedCount() + " 处)" : ""),
                 null
         ));
@@ -355,10 +405,22 @@ public class WorkspaceChatService implements ApprovalExecutionHook {
             String sessionId,
             String model,
             String message,
-            String taskContext
+            String taskContext,
+            String sensitivityLevel,
+            String targetMemoryZone
     ) {
         public WorkspaceChatRequest(Long profileId, String sessionId, String model, String message) {
-            this(profileId, sessionId, model, message, null);
+            this(profileId, sessionId, model, message, null, null, null);
+        }
+
+        public WorkspaceChatRequest(
+                Long profileId,
+                String sessionId,
+                String model,
+                String message,
+                String taskContext
+        ) {
+            this(profileId, sessionId, model, message, taskContext, null, null);
         }
     }
 

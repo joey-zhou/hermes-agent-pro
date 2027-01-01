@@ -28,7 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
 
     private static final Logger log = LoggerFactory.getLogger(HttpHermesRuntimeAdapter.class);
-    private static final String PROTOCOL_VERSION = "hermes-v1.1";
+    private static final String PROTOCOL_VERSION = "hermes-v1.1.2";
 
     private final HermesProperties properties;
     private final ObjectMapper objectMapper;
@@ -80,12 +80,13 @@ public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
                     .header("X-Hermes-Tenant", profile.getTenantId())
                     .header("X-Hermes-Department", profile.getDeptId())
                     .header("X-Hermes-Profile", profile.getProfileCode());
-            // 上游 Hermes v1.1 api_server 通过 X-Hermes-Session-Id / X-Hermes-Session-Key 维护会话与长期记忆边界。
+            // 上游 Hermes v1.1.2 api_server 通过 X-Hermes-Session-Id / X-Hermes-Session-Key 维护会话与长期记忆边界。
             builder.header("X-Hermes-Session-Key",
                     profile.getTenantId() + ":" + profile.getDeptId() + ":" + profile.getProfileCode());
             if (request.sessionId() != null && !request.sessionId().isBlank()) {
                 builder.header("X-Hermes-Session-Id", request.sessionId());
             }
+            applyRoutingHeaders(builder, request.routingHeaders());
             HttpRequest httpRequest = builder
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
@@ -170,6 +171,7 @@ public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
                 if (request.sessionId() != null && !request.sessionId().isBlank()) {
                     builder.header("X-Hermes-Session-Id", request.sessionId());
                 }
+                applyRoutingHeaders(builder, request.routingHeaders());
                 if (lastEventId != null && !lastEventId.isBlank()) {
                     // 断线重连携带 Last-Event-ID，避免上游重放已消费的 SSE 事件。
                     builder.header("Last-Event-ID", lastEventId);
@@ -310,6 +312,18 @@ public class HttpHermesRuntimeAdapter implements HermesRuntimeAdapter {
             return request.model();
         }
         return profile.getDefaultModel() != null ? profile.getDefaultModel() : "gpt-4o-mini";
+    }
+
+    private static void applyRoutingHeaders(HttpRequest.Builder builder, Map<String, String> routingHeaders) {
+        if (routingHeaders == null || routingHeaders.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, String> entry : routingHeaders.entrySet()) {
+            if (entry.getKey() != null && !entry.getKey().isBlank()
+                    && entry.getValue() != null && !entry.getValue().isBlank()) {
+                builder.header(entry.getKey(), entry.getValue());
+            }
+        }
     }
 
     private HttpRequest.Builder withAuth(HttpRequest.Builder builder, String apiToken) {

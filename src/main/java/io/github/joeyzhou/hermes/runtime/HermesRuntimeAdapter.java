@@ -7,7 +7,7 @@ import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 与上游 NousResearch/hermes-agent v1.1 实例通信的松耦合协议适配器，不重写上游 Python 推理引擎。
+ * 与上游 NousResearch/hermes-agent v1.1.2 实例通信的松耦合协议适配器，不重写上游 Python 推理引擎。
  */
 public interface HermesRuntimeAdapter {
 
@@ -38,8 +38,17 @@ public interface HermesRuntimeAdapter {
             String model,
             String sessionId,
             String userId,
-            List<ChatMessage> messages
+            List<ChatMessage> messages,
+            Map<String, String> routingHeaders
     ) {
+        public RuntimeChatRequest(
+                String model,
+                String sessionId,
+                String userId,
+                List<ChatMessage> messages
+        ) {
+            this(model, sessionId, userId, messages, Map.of());
+        }
     }
 
     record RuntimeChatResult(

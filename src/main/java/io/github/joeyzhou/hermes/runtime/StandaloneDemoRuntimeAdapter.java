@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 @Profile("standalone-demo")
 public class StandaloneDemoRuntimeAdapter implements HermesRuntimeAdapter {
 
-    private static final String PROTOCOL_VERSION = "hermes-v1.1-demo";
+    private static final String PROTOCOL_VERSION = "hermes-v1.1.2-demo";
     private static final List<String> MEMORY_WRITE_MARKERS = List.of(
             "记住", "记录", "保存", "写入记忆", "remember", "memorize", "store secret", "secret:"
     );
@@ -83,10 +83,15 @@ public class StandaloneDemoRuntimeAdapter implements HermesRuntimeAdapter {
             }
         }
 
-        String memoryKey = profile.getTenantId() + ":" + profile.getDeptId() + ":" + profile.getProfileCode();
+        Map<String, String> routeHeaders = request.routingHeaders() == null ? Map.of() : request.routingHeaders();
+        String memoryNamespace = routeHeaders.getOrDefault(
+                "X-Hermes-Memory-Namespace",
+                profile.getTenantId() + ":" + profile.getDeptId() + ":" + profile.getProfileCode()
+        );
+        String memoryProvider = routeHeaders.getOrDefault("X-Hermes-Memory-Provider", "HERMES_LOCAL");
         CopyOnWriteArrayList<String> bucket = isolatedMemories.computeIfAbsent(
-                memoryKey, k -> new CopyOnWriteArrayList<>());
-        String reply = buildIsolatedReply(profile, bucket, userText);
+                memoryNamespace, k -> new CopyOnWriteArrayList<>());
+        String reply = buildIsolatedReply(profile, memoryProvider, memoryNamespace, bucket, userText);
         long latencyMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
 
         if (budgetService != null && virtualKey != null && reservation != null) {
@@ -141,11 +146,18 @@ public class StandaloneDemoRuntimeAdapter implements HermesRuntimeAdapter {
         return objectMapper.valueToTree(Map.of("jsonrpc", "2.0", "id", "demo", "result", result));
     }
 
-    private static String buildIsolatedReply(HmsTenantProfile profile, List<String> bucket, String userText) {
+    private static String buildIsolatedReply(
+            HmsTenantProfile profile,
+            String memoryProvider,
+            String memoryNamespace,
+            List<String> bucket,
+            String userText
+    ) {
+        String routeTag = memoryProvider + ":" + memoryNamespace;
         if (isMemoryWriteIntent(userText)) {
             bucket.add(userText);
-            return String.format("[%s] 已写入本部门隔离记忆（当前共 %d 条）：%s",
-                    profile.getProfileCode(), bucket.size(), userText);
+            return String.format("[%s | %s] 已写入本部门隔离记忆（当前共 %d 条）：%s",
+                    profile.getProfileCode(), routeTag, bucket.size(), userText);
         }
         List<String> hits = new ArrayList<>();
         String lowered = userText.toLowerCase(Locale.ROOT);
@@ -156,15 +168,15 @@ public class StandaloneDemoRuntimeAdapter implements HermesRuntimeAdapter {
             }
         }
         if (!hits.isEmpty()) {
-            return String.format("[%s] 仅在本部门隔离记忆中检索到 %d 条记录：%s",
-                    profile.getProfileCode(), hits.size(), String.join("；", hits));
+            return String.format("[%s | %s] 仅在本部门隔离记忆中检索到 %d 条记录：%s",
+                    profile.getProfileCode(), routeTag, hits.size(), String.join("；", hits));
         }
         if (bucket.isEmpty()) {
-            return String.format("[%s] 当前隔离记忆为空，无法获取其他部门信息。（体验模式）",
-                    profile.getProfileCode());
+            return String.format("[%s | %s] 当前隔离记忆为空，无法获取其他部门信息。（体验模式）",
+                    profile.getProfileCode(), routeTag);
         }
-        return String.format("[%s] 本部门隔离记忆中未找到相关信息（不会访问其他部门记忆）。当前本部门已有记忆：%s",
-                profile.getProfileCode(), String.join("；", bucket));
+        return String.format("[%s | %s] 本部门隔离记忆中未找到相关信息（不会访问其他部门记忆）。当前本部门已有记忆：%s",
+                profile.getProfileCode(), routeTag, String.join("；", bucket));
     }
 
     private static boolean containsOverlapToken(String query, String memory) {

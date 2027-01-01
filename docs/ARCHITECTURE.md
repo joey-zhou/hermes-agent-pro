@@ -22,10 +22,12 @@ Key architectural principles:
 | **Policy & ONNX Guard** | `io.github.joeyzhou.hermes.guard` | Four-tier execution rules (`ALLOW` / `BLOCK` / `SELF_CONFIRM` / `REQUIRE_APPROVAL`), hidden Unicode Tag sanitizer, reversible request-scoped PII redaction, pure-Java HuggingFace `tokenizer.json` (BPE/Unigram/WordPiece) engine, and in-JVM ONNX Runtime (default Apache-2.0 `zzq980308/shield-onnx-bi`) with dynamic `id2label` resolution and Fail-Closed fallback |
 | **Approval Workflow** | `io.github.joeyzhou.hermes.approval` | Inline requester self-confirmation (`cfm_*`) for local sensitive actions; contextual manager tickets (`apr_*`) with `taskContext`, 5-minute auto-expiry, withdraw, 24h departmental exemption, and post-approval resume |
 | **Model Proxy & Ledger** | `io.github.joeyzhou.hermes.ledger` | OpenAI/Anthropic-compatible streaming proxy on JDK 25 virtual threads; real-time USD/CNY token metering, soft alerts, and atomic Redis Lua micro-USD hard circuit breakers |
-| **Runtime Pool Manager** | `io.github.joeyzhou.hermes.runtime` | Versioned `HermesRuntimeAdapter` and `ProfilePoolManager` orchestrating isolated Hermes v1.0 processes or containers (`PROCESS_PROFILE` / `DOCKER_CONTAINER`) |
+| **Runtime Pool Manager** | `io.github.joeyzhou.hermes.runtime` | Versioned `HermesRuntimeAdapter` and `ProfilePoolManager` orchestrating isolated Hermes v1.1.2 processes or containers (`PROCESS_PROFILE` / `DOCKER_CONTAINER`) |
+| **Memory Routing Policy** | `io.github.joeyzhou.hermes.memory` | Multi-provider memory routing by `(tenant, dept, sensitivityLevel)` across `HERMES_LOCAL`, `PGVECTOR`, `QDRANT`, `REDIS_VEC`, `MEM0`, and `HONCHO` with Fail-Closed cross-zone read denial and `X-Hermes-Memory-*` header injection |
+| **Internal Profile Catalog** | `io.github.joeyzhou.hermes.catalog` | Approval-gated template marketplace (`DRAFT → PENDING_REVIEW → PUBLISHED → DEPRECATED`) locking tool tiers, budgets, guard strictness, sensitivity levels, and skill/MCP allowlists on clone |
 | **Voice Plugin** *(Optional)* | `io.github.joeyzhou.hermes.voice` | Feature-flagged (`hermes.voice.enabled=true`) WebSocket/REST voice & ESP32-S3 bridge with Clean-Room Apache-2.0 speaker verification gate and `ExternalAgentAdapter` SPI |
 | **Audit & Observability** | `io.github.joeyzhou.hermes.audit` | Append-only MySQL audit events (user, profile, model, token delta, guard verdict, approval ticket, latency) + Actuator health/metrics |
-| **Frontend Console** | `web/` | Vue 3.5 + TypeScript 5.9 + Ant Design Vue 4.2 enterprise console (dual-chamber workspace, approval queue, budget ledger, profile & guard policy panel, audit log) |
+| **Frontend Console** | `web/` | Vue 3.5 + TypeScript 5.9 + Ant Design Vue 4.2 enterprise console (dual-chamber workspace, approval queue, memory routing & simulator, profile catalog, budget ledger, profile & guard policy panel, audit log) |
 
 ---
 

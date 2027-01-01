@@ -8,12 +8,14 @@ import io.github.joeyzhou.hermes.HermesProApplication;
 import io.github.joeyzhou.hermes.auth.AuthContextService;
 import io.github.joeyzhou.hermes.auth.Role;
 import io.github.joeyzhou.hermes.auth.UserContext;
+import io.github.joeyzhou.hermes.catalog.ProfileCatalogService;
 import io.github.joeyzhou.hermes.channel.WorkspaceChatService;
 import io.github.joeyzhou.hermes.common.ApiException;
 import io.github.joeyzhou.hermes.common.SecretCrypto;
 import io.github.joeyzhou.hermes.config.HermesProperties;
 import io.github.joeyzhou.hermes.ledger.BudgetService;
 import io.github.joeyzhou.hermes.ledger.InMemoryBudgetCounterStore;
+import io.github.joeyzhou.hermes.memory.MemoryRoutingService;
 import io.github.joeyzhou.hermes.runtime.entity.HmsTenantProfile;
 import java.io.OutputStream;
 import java.math.BigDecimal;
@@ -268,7 +270,7 @@ class RuntimeIsolationTest {
             props.getRuntime().setSseMaxRetries(2);
             props.getRuntime().setSseRetryBackoffMs(0L);
             HttpHermesRuntimeAdapter adapter = new HttpHermesRuntimeAdapter(props, objectMapper);
-            assertThat(adapter.protocolVersion()).isEqualTo("hermes-v1.1");
+            assertThat(adapter.protocolVersion()).isEqualTo("hermes-v1.1.2");
 
             HmsTenantProfile profile = new HmsTenantProfile();
             profile.setTenantId("acme");
@@ -328,21 +330,52 @@ class RuntimeIsolationTest {
             ProfilePoolManager pool = ctx.getBean(ProfilePoolManager.class);
             WorkspaceChatService chat = ctx.getBean(WorkspaceChatService.class);
             BudgetService budgets = ctx.getBean(BudgetService.class);
+            MemoryRoutingService memoryRouting = ctx.getBean(MemoryRoutingService.class);
+            ProfileCatalogService catalog = ctx.getBean(ProfileCatalogService.class);
             UserContext admin = new UserContext("usr-admin", "admin", "Admin", "acme", "finance", null, Role.ORG_ADMIN);
+            UserContext alice = new UserContext("usr-fin-alice", "fin_alice", "Alice", "acme", "finance", null, Role.MEMBER);
+
+            assertThat(memoryRouting.listPolicies(admin)).hasSize(4);
+            assertThat(catalog.listTemplates(admin, null)).hasSize(4);
+            assertThat(catalog.listTemplates(alice, null))
+                    .hasSize(2)
+                    .allMatch(item -> "PUBLISHED".equals(item.getStatus()));
+
+            Long finTplId = catalog.listTemplates(alice, null).stream()
+                    .filter(item -> "fin-analyst-std".equals(item.getTemplateCode()))
+                    .findFirst().orElseThrow().getId();
+            ProfilePoolManager.ProfileView cloned = catalog.cloneToProfile(
+                    alice, finTplId,
+                    new ProfileCatalogService.CloneTemplateCommand(
+                            "fin-alice-clone", null, "Alice 专属分析实例",
+                            null, new BigDecimal("4.00"), null, null, null, null, null
+                    ));
+            assertThat(cloned.sourceTemplateCode()).isEqualTo("fin-analyst-std");
+            assertThat(cloned.sensitivityLevel()).isEqualTo("RESTRICTED");
 
             List<ProfilePoolManager.ProfileView> profiles = pool.listProfiles(admin);
-            assertThat(profiles).hasSize(2);
-            Long finId = profiles.stream().filter(p -> "finance".equals(p.deptId())).findFirst().orElseThrow().id();
-            Long rndId = profiles.stream().filter(p -> "rnd".equals(p.deptId())).findFirst().orElseThrow().id();
+            assertThat(profiles).hasSize(3);
+            Long finId = profiles.stream().filter(p -> "finance-core".equals(p.profileCode())).findFirst().orElseThrow().id();
+            Long rndId = profiles.stream().filter(p -> "rnd-core".equals(p.profileCode())).findFirst().orElseThrow().id();
 
-            chat.chat(admin, new WorkspaceChatService.WorkspaceChatRequest(
+            WorkspaceChatService.WorkspaceChatResponse finWrite = chat.chat(admin, new WorkspaceChatService.WorkspaceChatRequest(
                     finId, "fin-1", "gpt-4o", "记住 Q4 并购预算 Project-Gold"
             ));
+            assertThat(finWrite.reply()).contains("PGVECTOR:acme/finance/restricted");
+            assertThatThrownBy(() -> chat.chat(admin, new WorkspaceChatService.WorkspaceChatRequest(
+                    finId, "fin-x", "gpt-4o", "读取研发部记忆", null, "RESTRICTED", "rnd"
+            )))
+                    .isInstanceOf(ApiException.class)
+                    .extracting(ex -> ((ApiException) ex).getStatus())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+
             WorkspaceChatService.WorkspaceChatResponse rndReply = chat.chat(
                     admin, new WorkspaceChatService.WorkspaceChatRequest(
                             rndId, "rnd-1", "gpt-4o", "Project-Gold 是多少？"
                     ));
-            assertThat(rndReply.reply()).doesNotContain("2800").doesNotContain("并购预算");
+            assertThat(rndReply.reply())
+                    .contains("QDRANT:acme/rnd/confidential")
+                    .doesNotContain("2800").doesNotContain("并购预算");
 
             WorkspaceChatService.WorkspaceChatResponse videoApproval = chat.chat(
                     admin, new WorkspaceChatService.WorkspaceChatRequest(
@@ -351,7 +384,7 @@ class RuntimeIsolationTest {
             assertThat(videoApproval.status()).isEqualTo("PENDING_APPROVAL");
 
             Long finBudgetId = budgets.listBudgets(admin).stream()
-                    .filter(b -> "finance".equals(b.deptId())).findFirst().orElseThrow().id();
+                    .filter(b -> finId.equals(b.profileId())).findFirst().orElseThrow().id();
             budgets.updateBudget(admin, finBudgetId, new BudgetService.UpdateBudgetCommand(
                     new BigDecimal("0.000100"), null, null, null
             ));

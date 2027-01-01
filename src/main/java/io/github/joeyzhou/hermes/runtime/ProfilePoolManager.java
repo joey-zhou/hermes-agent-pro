@@ -108,6 +108,26 @@ public class ProfilePoolManager {
     public ProfileView createProfile(UserContext caller, CreateProfileCommand cmd) {
         authContextService.assertRole(caller, Role.ORG_ADMIN, Role.BUILDER);
         String targetDeptId = caller.isOrgAdmin() ? cmd.deptId().trim().toLowerCase() : caller.deptId();
+        return provisionProfileInternal(caller, targetDeptId, cmd, "INTERNAL", null);
+    }
+
+    public ProfileView provisionFromCatalog(
+            UserContext caller,
+            String targetDeptId,
+            CreateProfileCommand cmd,
+            String sensitivityLevel,
+            String sourceTemplateCode
+    ) {
+        return provisionProfileInternal(caller, targetDeptId, cmd, sensitivityLevel, sourceTemplateCode);
+    }
+
+    private ProfileView provisionProfileInternal(
+            UserContext caller,
+            String targetDeptId,
+            CreateProfileCommand cmd,
+            String sensitivityLevel,
+            String sourceTemplateCode
+    ) {
         String profileCode = cmd.profileCode().trim().toLowerCase();
         validateIdentifier("tenantId", caller.tenantId());
         validateIdentifier("deptId", targetDeptId);
@@ -150,11 +170,15 @@ public class ProfilePoolManager {
         profile.setAllowedMcpsJson(cmd.allowedMcpsJson() != null ? cmd.allowedMcpsJson() : "[]");
         profile.setDefaultModel(cmd.defaultModel() != null && !cmd.defaultModel().isBlank()
                 ? cmd.defaultModel().trim() : "gpt-4o-mini");
+        profile.setSensitivityLevel(sensitivityLevel != null && !sensitivityLevel.isBlank()
+                ? sensitivityLevel : "INTERNAL");
+        profile.setSourceTemplateCode(sourceTemplateCode);
         profile.setCreatedAt(LocalDateTime.now());
         profile.setUpdatedAt(LocalDateTime.now());
         profileMapper.insert(profile);
 
-        VirtualKeyProvisioner provisioner = virtualKeyProvisionerProvider.getIfAvailable();
+        VirtualKeyProvisioner provisioner = virtualKeyProvisionerProvider != null
+                ? virtualKeyProvisionerProvider.getIfAvailable() : null;
         String scopedKey = "";
         if (provisioner != null) {
             BigDecimal daily = cmd.dailyBudgetUsd() != null ? cmd.dailyBudgetUsd() : new BigDecimal("10.000000");
@@ -167,11 +191,13 @@ public class ProfilePoolManager {
         ProfileEnvironmentSpec spec = buildEnvironmentSpec(profile, scopedKey, apiToken);
         materializeProfileDirectory(spec);
 
-        auditService.record(AuditEventRecord.simple(
-                caller.tenantId(), targetDeptId, caller.userId(), profile.getId(),
-                "PROFILE_CREATED", 200,
-                "创建隔离 Profile " + profileCode + " (" + mode + ")"
-        ));
+        if (auditService != null) {
+            auditService.record(AuditEventRecord.simple(
+                    caller.tenantId(), targetDeptId, caller.userId(), profile.getId(),
+                    "PROFILE_CREATED", 200,
+                    "创建隔离 Profile " + profileCode + " (" + mode + ")"
+            ));
+        }
         return toView(profile);
     }
 
@@ -276,7 +302,7 @@ public class ProfilePoolManager {
         env.put("HERMES_DEPT_ID", profile.getDeptId());
         env.put("HERMES_PROFILE_CODE", profile.getProfileCode());
         env.put("API_SERVER_ENABLED", "true");
-        // 上游 Hermes v1.1 容器默认只监听 127.0.0.1，跨容器通信必须显式绑定 0.0.0.0。
+        // 上游 Hermes v1.1.2 容器默认只监听 127.0.0.1，跨容器通信必须显式绑定 0.0.0.0。
         env.put("API_SERVER_HOST", dockerMode ? "0.0.0.0" : "127.0.0.1");
         env.put("API_SERVER_PORT", String.valueOf(dockerMode ? 8642 : profile.getHostPort()));
         env.put("API_SERVER_KEY", profileApiToken == null ? "" : profileApiToken);
@@ -284,6 +310,8 @@ public class ProfilePoolManager {
         env.put("OPENAI_API_KEY", scopedVirtualKey == null ? "" : scopedVirtualKey);
         env.put("ANTHROPIC_BASE_URL", proxyUrl);
         env.put("ANTHROPIC_API_KEY", scopedVirtualKey == null ? "" : scopedVirtualKey);
+        String sensitivity = profile.getSensitivityLevel() != null && !profile.getSensitivityLevel().isBlank()
+                ? profile.getSensitivityLevel() : "INTERNAL";
 
         String configYaml = """
                 model:
@@ -295,6 +323,8 @@ public class ProfilePoolManager {
                   isolated_profile: %s
                   tenant_id: %s
                   dept_id: %s
+                  sensitivity_level: %s
+                  multi_provider_routing: true
                 api_server:
                   enabled: true
                   host: %s
@@ -309,6 +339,7 @@ public class ProfilePoolManager {
                 profile.getProfileCode(),
                 profile.getTenantId(),
                 profile.getDeptId(),
+                sensitivity,
                 dockerMode ? "0.0.0.0" : "127.0.0.1",
                 dockerMode ? 8642 : profile.getHostPort()
         );
@@ -340,7 +371,7 @@ public class ProfilePoolManager {
             Path memoriesDir = Files.createDirectories(dir.resolve("memories"));
             Path workspaceDir = Files.createDirectories(dir.resolve("workspace"));
             Path skillsDir = Files.createDirectories(dir.resolve("skills"));
-            // 上游 Hermes v1.1.0 容器以非 root UID(1000) 同步内置技能与状态，开放共享卷目录写权限避免 EACCES。
+            // 上游 Hermes v1.1.2 容器以非 root UID(1000) 同步内置技能与状态，开放共享卷目录写权限避免 EACCES。
             ensureSharedWritable(dir);
             ensureSharedWritable(memoriesDir);
             ensureSharedWritable(workspaceDir);
@@ -495,6 +526,8 @@ public class ProfilePoolManager {
                 p.getAllowedSkillsJson(),
                 p.getAllowedMcpsJson(),
                 p.getDefaultModel(),
+                p.getSensitivityLevel() != null ? p.getSensitivityLevel() : "INTERNAL",
+                p.getSourceTemplateCode(),
                 p.getCreatedAt(),
                 p.getUpdatedAt()
         );
@@ -530,6 +563,8 @@ public class ProfilePoolManager {
             String allowedSkillsJson,
             String allowedMcpsJson,
             String defaultModel,
+            String sensitivityLevel,
+            String sourceTemplateCode,
             LocalDateTime createdAt,
             LocalDateTime updatedAt
     ) {

@@ -33,7 +33,8 @@ public class WorkspaceChatController {
         return ApiResponse.ok(workspaceChatService.chat(
                 caller,
                 new WorkspaceChatService.WorkspaceChatRequest(
-                        payload.profileId(), payload.sessionId(), payload.model(), payload.message(), payload.taskContext()
+                        payload.profileId(), payload.sessionId(), payload.model(), payload.message(),
+                        payload.taskContext(), payload.sensitivityLevel(), payload.targetMemoryZone()
                 )
         ));
     }
@@ -44,7 +45,8 @@ public class WorkspaceChatController {
         return workspaceChatService.streamChat(
                 caller,
                 new WorkspaceChatService.WorkspaceChatRequest(
-                        payload.profileId(), payload.sessionId(), payload.model(), payload.message(), payload.taskContext()
+                        payload.profileId(), payload.sessionId(), payload.model(), payload.message(),
+                        payload.taskContext(), payload.sensitivityLevel(), payload.targetMemoryZone()
                 )
         );
     }
@@ -54,7 +56,9 @@ public class WorkspaceChatController {
             String sessionId,
             String model,
             @NotBlank String message,
-            String taskContext
+            String taskContext,
+            String sensitivityLevel,
+            String targetMemoryZone
     ) {
     }
 }

@@ -1,17 +1,23 @@
 package io.github.joeyzhou.hermes.ledger;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import io.github.joeyzhou.hermes.audit.AuditEventRecord;
+import io.github.joeyzhou.hermes.audit.AuditService;
 import io.github.joeyzhou.hermes.common.ApiException;
 import io.github.joeyzhou.hermes.common.SecretCrypto;
 import io.github.joeyzhou.hermes.config.HermesProperties;
 import io.github.joeyzhou.hermes.ledger.entity.HmsUpstreamProvider;
 import io.github.joeyzhou.hermes.ledger.entity.HmsVirtualKey;
 import io.github.joeyzhou.hermes.ledger.mapper.HmsUpstreamProviderMapper;
+import io.github.joeyzhou.hermes.memory.MemoryRoutingService;
+import io.github.joeyzhou.hermes.runtime.entity.HmsTenantProfile;
+import io.github.joeyzhou.hermes.runtime.mapper.HmsTenantProfileMapper;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -24,6 +30,7 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -50,6 +57,9 @@ public class ModelProxyService {
     private final HermesProperties properties;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
+    private final MemoryRoutingService memoryRoutingService;
+    private final HmsTenantProfileMapper profileMapper;
+    private final AuditService auditService;
 
     @Autowired
     public ModelProxyService(
@@ -58,7 +68,10 @@ public class ModelProxyService {
             HmsUpstreamProviderMapper upstreamProviderMapper,
             SecretCrypto secretCrypto,
             HermesProperties properties,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            ObjectProvider<MemoryRoutingService> memoryRoutingServiceProvider,
+            ObjectProvider<HmsTenantProfileMapper> profileMapperProvider,
+            ObjectProvider<AuditService> auditServiceProvider
     ) {
         this.budgetService = budgetService;
         this.pricingCatalog = pricingCatalog;
@@ -66,10 +79,28 @@ public class ModelProxyService {
         this.secretCrypto = secretCrypto;
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.memoryRoutingService = memoryRoutingServiceProvider != null
+                ? memoryRoutingServiceProvider.getIfAvailable() : null;
+        this.profileMapper = profileMapperProvider != null
+                ? profileMapperProvider.getIfAvailable() : null;
+        this.auditService = auditServiceProvider != null
+                ? auditServiceProvider.getIfAvailable() : null;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(properties.getRuntime().getConnectTimeoutMs()))
                 .executor(Executors.newVirtualThreadPerTaskExecutor())
                 .build();
+    }
+
+    public ModelProxyService(
+            BudgetService budgetService,
+            ModelPricingCatalog pricingCatalog,
+            HmsUpstreamProviderMapper upstreamProviderMapper,
+            SecretCrypto secretCrypto,
+            HermesProperties properties,
+            ObjectMapper objectMapper
+    ) {
+        this(budgetService, pricingCatalog, upstreamProviderMapper, secretCrypto, properties, objectMapper,
+                null, null, null);
     }
 
     public ModelProxyService(
@@ -111,8 +142,19 @@ public class ModelProxyService {
             String userIdHeader,
             String rawRequestBody
     ) {
+        return forwardOpenAiChat(authorizationHeader, userIdHeader, null, null, rawRequestBody);
+    }
+
+    public ResponseEntity<StreamingResponseBody> forwardOpenAiChat(
+            String authorizationHeader,
+            String userIdHeader,
+            String sensitivityHeader,
+            String memoryZoneHeader,
+            String rawRequestBody
+    ) {
         String rawVirtualKey = extractBearerToken(authorizationHeader);
-        return forwardRequest("OPENAI", rawVirtualKey, userIdHeader, null, rawRequestBody);
+        return forwardRequest("OPENAI", rawVirtualKey, userIdHeader, null,
+                sensitivityHeader, memoryZoneHeader, rawRequestBody);
     }
 
     public ResponseEntity<StreamingResponseBody> forwardAnthropicMessages(
@@ -122,10 +164,24 @@ public class ModelProxyService {
             String userIdHeader,
             String rawRequestBody
     ) {
+        return forwardAnthropicMessages(xApiKeyHeader, authorizationHeader, anthropicVersionHeader,
+                userIdHeader, null, null, rawRequestBody);
+    }
+
+    public ResponseEntity<StreamingResponseBody> forwardAnthropicMessages(
+            String xApiKeyHeader,
+            String authorizationHeader,
+            String anthropicVersionHeader,
+            String userIdHeader,
+            String sensitivityHeader,
+            String memoryZoneHeader,
+            String rawRequestBody
+    ) {
         String rawVirtualKey = (xApiKeyHeader != null && !xApiKeyHeader.isBlank())
                 ? xApiKeyHeader.trim()
                 : extractBearerToken(authorizationHeader);
-        return forwardRequest("ANTHROPIC", rawVirtualKey, userIdHeader, anthropicVersionHeader, rawRequestBody);
+        return forwardRequest("ANTHROPIC", rawVirtualKey, userIdHeader, anthropicVersionHeader,
+                sensitivityHeader, memoryZoneHeader, rawRequestBody);
     }
 
     private ResponseEntity<StreamingResponseBody> forwardRequest(
@@ -133,6 +189,8 @@ public class ModelProxyService {
             String rawVirtualKey,
             String userIdHeader,
             String anthropicVersionHeader,
+            String sensitivityHeader,
+            String memoryZoneHeader,
             String rawRequestBody
     ) {
         HmsVirtualKey virtualKey;
@@ -154,6 +212,26 @@ public class ModelProxyService {
         String callerUserId = resolveUserId(userIdHeader, requestJson);
         int estimatedInputTokens = Math.max(32, rawRequestBody.length() / 4);
 
+        MemoryRoutingService.MemoryRouteDecision routeDecision = null;
+        if (memoryRoutingService != null) {
+            try {
+                String effectiveSensitivity = sensitivityHeader;
+                if ((effectiveSensitivity == null || effectiveSensitivity.isBlank())
+                        && profileMapper != null && virtualKey.getProfileId() != null) {
+                    HmsTenantProfile profile = profileMapper.selectById(virtualKey.getProfileId());
+                    if (profile != null) {
+                        effectiveSensitivity = profile.getSensitivityLevel();
+                    }
+                }
+                routeDecision = memoryRoutingService.resolveRoute(
+                        virtualKey.getTenantId(), virtualKey.getDeptId(), virtualKey.getProfileId(),
+                        callerUserId, effectiveSensitivity, memoryZoneHeader
+                );
+            } catch (ApiException ex) {
+                return proxyError(ex.getStatus(), ex.getCode(), ex.getMessage());
+            }
+        }
+
         BudgetService.BudgetReservation reservation;
         try {
             reservation = budgetService.preCheckAndReserve(virtualKey, model, estimatedInputTokens);
@@ -169,6 +247,20 @@ public class ModelProxyService {
                 .timeout(Duration.ofMillis(properties.getRuntime().getReadTimeoutMs()))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(outboundBody, StandardCharsets.UTF_8));
+        if (routeDecision != null) {
+            for (Map.Entry<String, String> entry : routeDecision.toHeaders().entrySet()) {
+                reqBuilder.header(entry.getKey(), entry.getValue());
+            }
+            if (auditService != null) {
+                auditService.record(new AuditEventRecord(
+                        virtualKey.getTenantId(), virtualKey.getDeptId(), callerUserId, virtualKey.getProfileId(),
+                        "MEMORY_ROUTE_INJECTED", model, 0, 0, 0,
+                        BigDecimal.ZERO, BigDecimal.ZERO, "ALLOW", null, 200, 0L,
+                        "网关注入记忆路由 " + routeDecision.providerType() + ":" + routeDecision.namespace(),
+                        null
+                ));
+            }
+        }
         if ("ANTHROPIC".equals(protocol)) {
             if (!upstream.apiKey().isBlank()) {
                 reqBuilder.header("x-api-key", upstream.apiKey());
@@ -419,8 +511,8 @@ public class ModelProxyService {
         byte[] bytes = objectMapper.writeValueAsString(errorBodyMap(code, message)).getBytes(StandardCharsets.UTF_8);
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status)
                 .contentType(MediaType.APPLICATION_JSON);
-        // 预算硬熔断返回 x-should-retry: false，通知上游 Hermes 内置 openai-python SDK 立即中止无意义退避重试。
-        if (status == HttpStatus.TOO_MANY_REQUESTS) {
+        // 预算硬熔断或越权记忆拒绝返回 x-should-retry: false，通知上游 SDK 立即中止无意义退避重试。
+        if (status == HttpStatus.TOO_MANY_REQUESTS || status == HttpStatus.FORBIDDEN) {
             builder.header("x-should-retry", "false");
         }
         return builder.body(out -> {

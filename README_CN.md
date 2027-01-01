@@ -12,7 +12,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1-6DB33F.svg)](https://spring.io/projects/spring-ai)
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D.svg)](https://vuejs.org/)
-[![Status](https://img.shields.io/badge/Status-v0.2.0%20就绪-10B981.svg)](#路线图)
+[![Status](https://img.shields.io/badge/Status-v0.3.0%20就绪-10B981.svg)](#路线图)
 
 <br />
 
@@ -26,13 +26,14 @@
 
 ## 为什么需要 `hermes-agent-pro`？
 
-[`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent)（v1.1.0 "The Marquee Release"）提供了极具创造力的自进化个人智能体体验、视频导演/编辑、多机 SSH 控制、更快的多步 Computer-Use 与持久记忆。但其底层架构本质上围绕**单用户信任边界**设计。
+[`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent)（v1.1.2）提供了极具创造力的自进化个人智能体体验、视频导演/编辑、多机 SSH 控制、更快的多步 Computer-Use 与持久记忆。但其底层架构本质上围绕**单用户信任边界**设计。
 
-当研发团队或企业希望在共享服务器上将 Hermes 推广给多部门使用时，会立即遇到四大生产级治理断层：
+当研发团队或企业希望在共享服务器上将 Hermes 推广给多部门使用时，会立即遇到生产级治理断层：
 
-| 维度 | 上游 `hermes-agent` v1.1.0 | `hermes-agent-pro`（企业控制面） |
+| 维度 | 上游 `hermes-agent` v1.1.2 | `hermes-agent-pro`（企业控制面） |
 | :--- | :--- | :--- |
-| **多租户与记忆隔离** | 单用户后端或手工配置静态 `~/.hermes/profiles/` | 统一 **管理员 / 构建者 / 成员** 三层 RBAC，按租户与部门实现容器/Profile 级记忆、工作区与加密凭据强隔离 |
+| **多租户与记忆路由** | 单 Memory Provider 槽位（`#24770`）及手工配置 `~/.hermes/profiles/` | 统一 **管理员 / 构建者 / 成员** 三层 RBAC，按部门与敏感等级动态路由至多后端记忆库（`PGVECTOR` / `QDRANT` / `REDIS_VEC` / `MEM0` / `HONCHO` / 本地）并 Fail-Closed 拦截越权跨区读取 |
+| **模板分发治理** | 社区/手工分享 Profile（`#178486`） | **企业内部受控 Profile 目录**（草稿 / 待审批 / 已发布 / 已下架状态机），锁定工具档位、预算与护栏，成员仅可克隆已发布模板且不可提权 |
 | **预算与成本治理** | 仅配置模型 API Key，缺少部门级硬上限（v1.1 默认调高 `goals.max_turns` 并开启下一句建议请求） | 实时**全渠道 Token 与费用账本**（支持人民币/美元），按部门/人员设置日、月预算硬熔断并默认收敛 v1.1 高消耗开关 |
 | **安全防护与审批闸门** | 自主执行 Shell、文件、视频生成、Computer-Use 与多机命令 | **零 GPU 本地 ONNX 提示注入与可逆 PII 脱敏护栏（Apache-2.0，`135.9 MB` INT8 纯 CPU）** + **四档实用分级治理**（红线硬拦、局部敏感本人确认、v1.1 高费用工具单次审批与小时限额、不可逆高危上下文审批） |
 | **国内企业 IM 与 Java 生态** | 偏向个人机器人接入（`hermes gateway setup`） | 原生适配**企业微信 / 飞书 / 钉钉**组织架构路由与审批卡片、全量审计日志，以及 **Java 25 / Spring Boot 4.2** 企业内网集成 |
@@ -82,8 +83,10 @@ flowchart LR
 
 ## 核心能力
 
-- **多租户 RBAC 与零串记忆隔离**
-  - 基于 Sa-Token 构建 `组织管理员 / Agent 构建者 / 普通成员` 三层角色模型，支持按部门隔离记忆目录、Skills 白名单与凭据密文。
+- **多租户 RBAC、多 Provider 记忆路由与受控 Profile 目录**
+  - 基于 Sa-Token 构建 `组织管理员 / Agent 构建者 / 普通成员` 三层角色模型。
+  - 按租户 / 部门 / 数据敏感等级路由至独立记忆后端与命名空间（响应 `#24770`），在运行时与模型代理网关自动注入 `X-Hermes-Memory-*` 路由头与审计记录，越权跨区读取默认 Fail-Closed（HTTP 403）拒绝。
+  - 企业内部受控 Profile 模板目录（响应 `#178486`），支持审批上架/下架闭环，成员仅可从已发布目录克隆模板，严禁私自扩权或突破预算上限。
 - **实时费用账本与硬预算熔断**
   - 内置兼容 OpenAI / Anthropic 协议的集中式模型代理，接管所有 Hermes 实例的模型流量，精确统计各部门、成员与技能的 Token 消耗并自动触发软告警与硬熔断。
 - **纯 CPU 本地 ONNX 安全阀（零显存依赖）**
@@ -121,7 +124,7 @@ cp .env.example .env
 # 3. 免编译一键启动控制面与 Finance / R&D 隔离实例（默认零密钥内置沙盒）
 docker compose up -d
 
-# 或切换为真实上游 NousResearch/hermes-agent:v1.1.0 容器镜像（按部门独立命名卷）
+# 或切换为真实上游 NousResearch/hermes-agent:v1.1.2 容器镜像（按部门独立命名卷）
 docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
 
 # 如需本地源码编译，在上述命令末尾追加 --build 即可
@@ -156,6 +159,7 @@ docker compose -f docker-compose.yml -f docker-compose.upstream.yml up -d
 - [x] **M1 — 控制面核心与隔离实例池**：多租户 RBAC、隔离 Hermes v1.0 适配器、统一 OpenAI/Anthropic 流式代理与 Redis Lua 硬预算熔断、审计日志落库。
 - [x] **M2 — 安全护栏、企业 IM 审批与语音插件**：前置高危规则、请求级可逆 PII 脱敏还原、进程内 ONNX 护栏（纯 Java BPE/Unigram/WordPiece 分词器 + Apache-2.0 `zzq980308/shield-onnx-bi`）、飞书/企业微信交互式审批卡片、审批队列管理台及可选语音/ESP32-S3 与 OpenClaw 适配插件。
 - [x] **M2.5 / `v0.2.0` — 适配上游 `hermes-agent v1.1.0` 与 10 秒单容器试玩**：升级上游编排至 `v1.1.0`，增强 SSE 断线重连（`Last-Event-ID`），在四档护栏中新增 `v1.1.0` 高费用工具（视频生成、多步 Computer-Use、多机 SSH 控制）单次审批与小时调用限额模板，收敛 v1.1 高消耗默认配置（`goals.max_turns: 40`、`display.prompt_suggestions: false`），并新增零 MySQL/零 Redis 的 `standalone-demo` Profile。
+- [x] **M2.8 / `v0.3.0` — 对齐上游 `v1.1.2`、多 Provider 记忆路由与受控 Profile 目录**：默认镜像与协议升级至 `nousresearch/hermes-agent:v1.1.2`，新增支持 Fail-Closed 跨区拦截的多 Provider 记忆路由（`#24770`）、带审批状态机与防提权校验的企业内部 Profile 目录（`#178486`），并在 Vue 3 控制台与 `standalone-demo` 中预置开箱演示视图与数据。
 - [ ] **M3 — 企业高阶扩展**：OIDC/SAML/LDAP 目录同步、企业私有 MCP 注册表治理、Kubernetes 运行时驱动与高可用部署文档。
 
 ---

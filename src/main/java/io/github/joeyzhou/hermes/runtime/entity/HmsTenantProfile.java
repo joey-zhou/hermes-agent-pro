@@ -24,6 +24,8 @@ public class HmsTenantProfile {
     private String allowedSkillsJson;
     private String allowedMcpsJson;
     private String defaultModel;
+    private String sensitivityLevel;
+    private String sourceTemplateCode;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -145,6 +147,22 @@ public class HmsTenantProfile {
 
     public void setDefaultModel(String defaultModel) {
         this.defaultModel = defaultModel;
+    }
+
+    public String getSensitivityLevel() {
+        return sensitivityLevel;
+    }
+
+    public void setSensitivityLevel(String sensitivityLevel) {
+        this.sensitivityLevel = sensitivityLevel;
+    }
+
+    public String getSourceTemplateCode() {
+        return sourceTemplateCode;
+    }
+
+    public void setSourceTemplateCode(String sourceTemplateCode) {
+        this.sourceTemplateCode = sourceTemplateCode;
     }
 
     public LocalDateTime getCreatedAt() {

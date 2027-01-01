@@ -1,5 +1,5 @@
 # Overlay Compose file to replace the built-in lightweight sandboxes with real
-# upstream NousResearch/hermes-agent v1.1.0 runtime containers while keeping
+# upstream NousResearch/hermes-agent v1.1.2 runtime containers while keeping
 # zero raw upstream API keys inside agent containers.
 #
 # Uses per-department native named Docker volumes so AF_UNIX control sockets
@@ -19,7 +19,7 @@ services:
 
   hermes-finance:
     build: !reset null
-    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.1.0}
+    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.1.2}
     depends_on:
       hermes-agent-pro:
         condition: service_healthy
@@ -37,7 +37,7 @@ services:
 
   hermes-rnd:
     build: !reset null
-    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.1.0}
+    image: ${HERMES_RUNTIME_IMAGE:-nousresearch/hermes-agent:v1.1.2}
     depends_on:
       hermes-agent-pro:
         condition: service_healthy

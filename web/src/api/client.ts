@@ -50,6 +50,77 @@ export interface ProfileView {
   allowedSkillsJson: string
   allowedMcpsJson: string
   defaultModel: string
+  sensitivityLevel?: 'PUBLIC' | 'INTERNAL' | 'CONFIDENTIAL' | 'RESTRICTED'
+  sourceTemplateCode?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type SensitivityLevel = 'PUBLIC' | 'INTERNAL' | 'CONFIDENTIAL' | 'RESTRICTED'
+export type MemoryProviderType = 'HERMES_LOCAL' | 'PGVECTOR' | 'QDRANT' | 'REDIS_VEC' | 'MEM0' | 'HONCHO'
+
+export interface MemoryRoutingPolicy {
+  id: number
+  policyCode: string
+  tenantId: string
+  deptId: string
+  sensitivityLevel: SensitivityLevel
+  providerType: MemoryProviderType
+  endpointUrl: string | null
+  namespace: string
+  allowCrossZoneRead: boolean
+  priority: number
+  enabled: boolean
+  description: string | null
+  createdBy: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MemoryRouteDecision {
+  policyId: number
+  policyCode: string
+  tenantId: string
+  deptId: string
+  sensitivityLevel: SensitivityLevel
+  providerType: MemoryProviderType
+  endpointUrl: string
+  namespace: string
+  allowCrossZoneRead: boolean
+  crossZoneApproved: boolean
+}
+
+export interface MemoryRouteSimulationResponse {
+  decision: MemoryRouteDecision
+  injectedHeaders: Record<string, string>
+}
+
+export type CatalogStatus = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'DEPRECATED'
+export type ToolTier = 'RESTRICTED' | 'STANDARD' | 'ELEVATED'
+
+export interface CatalogTemplateItem {
+  id: number
+  templateCode: string
+  tenantId: string
+  displayName: string
+  category: string
+  description: string | null
+  version: string
+  status: CatalogStatus
+  runtimeMode: 'PROCESS_PROFILE' | 'DOCKER_CONTAINER'
+  defaultModel: string
+  toolTier: ToolTier
+  allowedSkillsJson: string
+  allowedMcpsJson: string
+  guardMode: 'AUDIT_ONLY' | 'REQUIRE_APPROVAL' | 'BLOCK'
+  sensitivityLevel: SensitivityLevel
+  dailyBudgetUsd: number
+  monthlyBudgetUsd: number
+  memoryPolicyCode: string | null
+  submittedBy: string | null
+  reviewedBy: string | null
+  reviewComment: string | null
+  reviewedAt: string | null
   createdAt: string
   updatedAt: string
 }

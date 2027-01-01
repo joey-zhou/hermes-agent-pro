@@ -5,6 +5,16 @@ All notable changes to `hermes-agent-pro` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2027-01-01
+
+### Added
+- **Multi-Provider Memory Routing Policy (`io.github.joeyzhou.hermes.memory`, addressing upstream `#24770`)**: Added Flyway `V2` table `hms_memory_routing_policy` and `MemoryRoutingService` / `/api/memory-routes` to route conversations by `(tenant, dept, sensitivityLevel)` across independent memory backends (`HERMES_LOCAL`, `PGVECTOR`, `QDRANT`, `REDIS_VEC`, `MEM0`, `HONCHO`) and isolated namespaces. Injects `X-Hermes-Memory-Provider`, `X-Hermes-Memory-Namespace`, `X-Hermes-Memory-Policy`, and `X-Hermes-Data-Sensitivity` headers through both `HttpHermesRuntimeAdapter` and `ModelProxyService`, records audit trails, and enforces **Fail-Closed** (`HTTP 403`) on unrouted high-sensitivity requests or unauthorized cross-zone reads.
+- **Internal Controlled Profile Catalog (`io.github.joeyzhou.hermes.catalog`, addressing upstream `#178486`)**: Added Flyway `V2` table `hms_profile_catalog_item` and `ProfileCatalogService` / `/api/catalog/profiles` with a strict `DRAFT -> PENDING_REVIEW -> PUBLISHED -> DEPRECATED` state machine. Administrators review and publish standardized templates with locked tool tiers, budget ceilings, guard strictness, sensitivity levels, and skill/MCP allowlists; members can browse and clone **only `PUBLISHED` templates** and cannot escalate privileges or budgets during clone.
+- **Vue 3 Console Views & `standalone-demo` Seed Data**: Added `/memory-routes` (with interactive route simulation and Fail-Closed preview) and `/catalog` (lifecycle governance and template clone modal) views, backed by idempotent V2 sample policies and templates ready out of the box in `standalone-demo` H2 mode.
+
+### Changed
+- **Upstream `NousResearch/hermes-agent v1.1.2` Alignment**: Upgraded default runtime images in `docker-compose.yml`, `docker-compose.upstream.yml`, `.env.example`, `application.yml`, and `HermesProperties` to `nousresearch/hermes-agent:v1.1.2`, bumped runtime protocol to `hermes-v1.1.2` (`hermes-v1.1.2-demo` in standalone demo), and added `memory.multi_provider_routing: true` and `memory.sensitivity_level` to generated profile `config.yaml`.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

@@ -6,6 +6,8 @@ import BudgetsView from '../views/BudgetsView.vue'
 import WorkspaceView from '../views/WorkspaceView.vue'
 import ApprovalsView from '../views/ApprovalsView.vue'
 import AuditView from '../views/AuditView.vue'
+import MemoryRoutesView from '../views/MemoryRoutesView.vue'
+import CatalogView from '../views/CatalogView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -13,6 +15,8 @@ const router = createRouter({
     { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
     { path: '/', redirect: '/workspace' },
     { path: '/profiles', name: 'profiles', component: ProfilesView },
+    { path: '/memory-routes', name: 'memory-routes', component: MemoryRoutesView },
+    { path: '/catalog', name: 'catalog', component: CatalogView },
     { path: '/budgets', name: 'budgets', component: BudgetsView },
     { path: '/workspace', name: 'workspace', component: WorkspaceView },
     { path: '/approvals', name: 'approvals', component: ApprovalsView },
